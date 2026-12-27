@@ -1,0 +1,48 @@
+ORBIT - GUÍA DE INSTALACIÓN
+
+Sustituye USUARIO por tu nombre de usuario de GitHub, en minúsculas.
+Los nombres de los menús pueden cambiar un poco según el idioma.
+
+PARTE 1. SUBIR LA APP A GITHUB
+1. En github.com pulsa + > New repository. Nombre: orbit (en minúsculas). Visibilidad: Public. Pulsa Create repository.
+   Es público, pero solo contiene el código. Tus datos nunca van a GitHub.
+2. En el repositorio, pulsa "uploading an existing file" (o Add file > Upload files).
+3. Descomprime el zip, abre la carpeta y arrastra TODOS los archivos de dentro (no la carpeta). Pulsa Commit changes.
+4. Entra en Settings > Pages. En Source elige "Deploy from a branch"; en Branch, "main" y "/ (root)". Pulsa Save.
+5. Espera unos minutos (hasta 10) y abre https://USUARIO.github.io/orbit/
+   La app ya funciona, pero todavía sin Drive.
+
+PARTE 2. PERMISO DE GOOGLE
+Entra en https://console.cloud.google.com con la cuenta de Google cuyo Drive quieres usar.
+6. Arriba, en el selector de proyectos, crea un proyecto llamado Orbit y selecciónalo.
+7. Menú > APIs y servicios > Biblioteca. Busca "Google Drive API" y pulsa Habilitar.
+8. Menú > Google Auth Platform > Comenzar. Nombre: Orbit. Correo: el tuyo. Público: Externo. Acepta y crea.
+   No subas ningún logotipo: podría obligarte a pasar una revisión de Google.
+9. En Público (Audience), pulsa Publicar app y confirma. Si la dejas en "Prueba", el permiso caduca cada 7 días.
+10. En Clientes, pulsa Crear cliente. Tipo: Aplicación web. Rellena:
+    Orígenes autorizados de JavaScript:   https://USUARIO.github.io
+    URIs de redireccionamiento autorizados:   https://USUARIO.github.io/orbit/
+    La segunda debe terminar en barra (/). Pulsa Crear.
+11. Copia el ID de cliente (termina en .apps.googleusercontent.com). No es una contraseña y puede estar en GitHub.
+    Si te da también un "secreto de cliente", no lo uses, no lo subas y no lo compartas.
+
+PARTE 3. UNIRLO
+12. En GitHub abre config.js, pulsa el lápiz y pega el ID entre las comillas:
+    window.ORBIT = { clientId: 'aquí-tu-id.apps.googleusercontent.com' };
+    Pulsa Commit changes y espera un par de minutos.
+
+PARTE 4. INSTALAR Y CONECTAR
+13. PC: abre la dirección en Chrome o Edge y pulsa el icono de instalar de la barra de direcciones.
+    Android: ábrela en Chrome, menú de tres puntos > Añadir a pantalla de inicio / Instalar.
+    iPhone: ábrela en Safari, Compartir > Añadir a pantalla de inicio. Usa siempre ese icono.
+14. Primero en el dispositivo que tenga los datos: Ajustes > Conectar con Google Drive.
+    En los demás, al abrirla por primera vez: "Ya uso Orbit: conectar con Drive".
+
+TRAER LO QUE APUNTASTE EN LA VERSIÓN DE PRUEBA
+En la versión de prueba: Ajustes > Descargar copia. En Orbit: "¿Ya tienes una copia? Restáurala" y elige ese archivo.
+
+SI ALGO FALLA
+- redirect_uri_mismatch: la dirección del paso 10 no es idéntica a la de la app. Revisa minúsculas y la barra final.
+- "Falta activar Drive API": repite el paso 7 y espera unos minutos.
+- "Reconectar con Google": pulsa ese aviso. Lo que hayas apuntado está guardado en el dispositivo y se subirá después.
+- 404 al abrir la dirección: espera unos minutos y comprueba que index.html está en la raíz del repositorio.
