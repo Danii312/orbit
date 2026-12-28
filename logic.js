@@ -32,9 +32,11 @@ function calc(st,k,today){
   const extraBase=m.salary+income-fixed-m.saving-weekSum,extraLeft=extraBase-extraSpent-over,ended=k+'-'+pad(lastDay(k))<today,kept=k+'-01'<=today?m.saving:0; // el ahorro fijo cuenta desde el día 1, no al preparar el mes
   return {m,mv,weeks,fixed,weekSum,income,direct,extraSpent,out,over,fromWeeks,extraBase,extraLeft,ended,kept,saved:kept+fromWeeks+(ended?extraLeft:0)+direct-out};
 }
-// Gasto anual: f.year es el total del año y f.amount la parte que se aparta cada mes (hacia arriba, para no quedarse corto).
-const monthPart=year=>Math.ceil(year/12);
-// Lo apartado para un gasto anual hasta el mes k. Al marcarlo como pagado se descuenta y vuelve a empezar.
+// Gasto que se paga cada varios meses: f.year es el importe de cada pago, f.every cada cuántos meses (12 si no está)
+// y f.amount la parte que se aparta cada mes (hacia arriba, para no quedarse corto).
+const EVERY=[1,2,3,4,6,12],every=f=>f.year?f.every||12:1,everyTxt=n=>n===1?'cada mes':n===12?'al año':`cada ${n} meses`;
+const monthPart=(total,n)=>Math.ceil(total/n);
+// Lo apartado para uno de esos gastos hasta el mes k. Al marcarlo como pagado se descuenta y vuelve a empezar.
 function reserve(st,id,k){
   let kept=0,before=0,paid=false;
   for(const m of Object.keys(st.months).sort()){
@@ -106,16 +108,16 @@ function goalPlans(st,today){
   return out;
 }
 // ---- Suscripciones y gastos a plazos. f.sub: suscripción; f.date: una fecha de cobro; f.end: último mes que se paga. ----
-const fixedExtra=f=>({...(f.sub?{sub:1}:{}),...(f.sub&&f.date?{date:f.date}:{}),...(f.end?{end:f.end}:{})});
+const fixedExtra=f=>({...(f.sub?{sub:1}:{}),...((f.sub||f.year)&&f.date?{date:f.date}:{}),...(f.end?{end:f.end}:{})});
 // Primer mes que se descuenta si el mes k ya estaba pagado: el siguiente, o el del próximo cobro si es una suscripción mensual que se cobra más tarde.
 function startFrom(f,k,today){const n=addMonth(k,1),r=f.year?null:renewal(f,today)?.slice(0,7);return r&&r>n?r:n}
 // Próxima renovación, contando hoy. El día 31 pasa al último día en los meses más cortos.
 function renewal(f,today){
-  if(!f.sub||!f.date)return null;const step=f.year?12:1,m0=f.date.slice(0,7),at=n=>{const m=addMonth(m0,n*step);return m+'-'+pad(Math.min(+f.date.slice(8),lastDay(m)))};
+  if(!(f.sub||f.year)||!f.date)return null;const step=every(f),m0=f.date.slice(0,7),at=n=>{const m=addMonth(m0,n*step);return m+'-'+pad(Math.min(+f.date.slice(8),lastDay(m)))};
   let n=Math.max(0,Math.floor(monthsTo(m0,today.slice(0,7))/step));while(at(n)<today)n++;return at(n);
 }
 const daysTo=(a,b)=>Math.round((Date.UTC(+b.slice(0,4),+b.slice(5,7)-1,+b.slice(8))-Date.UTC(+a.slice(0,4),+a.slice(5,7)-1,+a.slice(8)))/864e5);
-// Renovaciones cercanas: las mensuales con 3 días de antelación y las anuales con 14.
+// Cobros cercanos: los mensuales con 3 días de antelación y los demás con 14.
 function upcoming(st,today){
   const c=today.slice(0,7),k=Object.keys(st.months).sort().filter(k=>k<=c).at(-1);if(!k)return[];
   return st.months[k].fixed.map(f=>({f,on:renewal(f,today)})).filter(r=>r.on&&daysTo(today,r.on)<=(r.f.year?14:3)&&!(r.on.slice(0,7)!==k&&st.months[r.on.slice(0,7)]&&!st.months[r.on.slice(0,7)].fixed.some(x=>x.id===r.f.id))).map(r=>({...r,days:daysTo(today,r.on)})).sort((a,b)=>a.days-b.days);
@@ -123,8 +125,8 @@ function upcoming(st,today){
 // Enlace para crear en Google Calendar un aviso que se repite, dos días antes de cada cobro a las 10:00.
 function calLink(f,today,price){
   const on=renewal(f,today),d=+f.date.slice(8),m=on.slice(0,7),by=d>2?Math.min(d-2,28):d-3,pm=d>2?m:addMonth(m,-1),day=pm.replace('-','')+pad(by>0?by:lastDay(pm)+by+1);
-  const when=f.year?`el ${d} de ${new Date(2024,+f.date.slice(5,7)-1,1).toLocaleDateString('es-ES',{month:'long'})}`:`el día ${d}`;
-  return 'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${f.name} se renueva ${when} (${price})`,dates:`${day}T100000/${day}T101500`,details:'Aviso creado desde Orbitra. Si cancelas la suscripción, borra también este aviso.',recur:f.year?'RRULE:FREQ=YEARLY':`RRULE:FREQ=MONTHLY;BYMONTHDAY=${by}`});
+  const n=every(f),when=n>1&&n<12?everyTxt(n):f.year?`el ${d} de ${new Date(2024,+f.date.slice(5,7)-1,1).toLocaleDateString('es-ES',{month:'long'})}`:`el día ${d}`;
+  return 'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${f.name} ${f.sub?'se renueva':'se paga'} ${when} (${price})`,dates:`${day}T100000/${day}T101500`,details:'Aviso creado desde Orbitra. Si lo cancelas, borra también este aviso.',recur:n===12?'RRULE:FREQ=YEARLY':`RRULE:FREQ=MONTHLY;${n>1?`INTERVAL=${n};`:''}BYMONTHDAY=${by}`});
 }
 // ---- ¿Me lo puedo permitir? Solo calcula: no apunta nada. ----
 // Mira por orden la semana, los extras, las dos cosas juntas y los ahorros sin asignar.

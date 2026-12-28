@@ -15,7 +15,7 @@ function clean(o){
   const months={};
   for(const [k,m] of Object.entries(o.months)){
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)||![m.salary,m.saving,m.weekly].every(okAmt)||!Array.isArray(m.fixed)||!m.fixed.every(f=>okAmt(f.amount)&&okAmt(f.year||0)))throw 0;
-    months[k]={salary:m.salary,saving:m.saving,weekly:m.weekly,upd:+m.upd||0,ok:Array.isArray(m.ok)?m.ok.map(String):[],fixed:m.fixed.map(f=>({id:String(f.id),name:String(f.name),amount:f.amount,paid:!!f.paid,...(f.year?{year:f.year}:{}),...(/^\d{4}-(0[1-9]|1[0-2])$/.test(f.from)?{from:f.from}:{}),...fixedExtra({sub:f.sub,date:/^\d{4}-\d\d-\d\d$/.test(f.date)?f.date:'',end:/^\d{4}-(0[1-9]|1[0-2])$/.test(f.end)?f.end:''})}))};
+    months[k]={salary:m.salary,saving:m.saving,weekly:m.weekly,upd:+m.upd||0,ok:Array.isArray(m.ok)?m.ok.map(String):[],fixed:m.fixed.map(f=>({id:String(f.id),name:String(f.name),amount:f.amount,paid:!!f.paid,...(f.year?{year:f.year,...(Number.isInteger(f.every)&&f.every>1&&f.every<12?{every:f.every}:{})}:{}),...(/^\d{4}-(0[1-9]|1[0-2])$/.test(f.from)?{from:f.from}:{}),...fixedExtra({sub:f.sub,year:f.year,date:/^\d{4}-\d\d-\d\d$/.test(f.date)?f.date:'',end:/^\d{4}-(0[1-9]|1[0-2])$/.test(f.end)?f.end:''})}))};
   }
   const moves=o.moves.map(x=>{if(!/^\d{4}-\d\d-\d\d$/.test(x.date)||!TYPES[x.type]||!okAmt(x.amount))throw 0;return{id:String(x.id),date:x.date,type:x.type,amount:x.amount,note:String(x.note||''),...(x.type==='ingreso'?{to:x.to==='ahorro'?'ahorro':'extra'}:x.type==='ahorro'&&x.pot?{pot:String(x.pot)}:{}),...(x.type!=='ingreso'&&x.cat?{cat:String(x.cat)}:{}),upd:+x.upd||0,del:!!x.del}});
   const pots=(Array.isArray(o.pots)?o.pots:[]).map(p=>{if(!okAmt(p.amount)||!okAmt(p.goal||0))throw 0;return{id:String(p.id),name:String(p.name),why:String(p.why||''),amount:p.amount,goal:p.goal||0,...(/^\d{4}-(0[1-9]|1[0-2])$/.test(p.by)?{by:p.by}:{}),upd:+p.upd||0}});
@@ -50,17 +50,19 @@ function startWizard(k){
   const ks=keys(),src=st.months[k]||st.months[ks.filter(x=>x<k).at(-1)||ks.at(-1)];
   st.draft={step:k?1:0,key:k||null,...fill(k,src)};save();render();
 }
-function fill(k,src){const same=k&&st.months[k];return{salary:src?plain(src.salary):'',saving:src?plain(src.saving):'',weekly:src?plain(src.weekly):'',initial:plain(st.initial),done:src&&k?src.fixed.filter(f=>f.end&&f.end<k).map(f=>({name:f.name,amount:f.amount,end:f.end})):[],fixed:src?src.fixed.filter(f=>!k||!f.end||f.end>=k).map(f=>({id:f.id,name:f.name,amount:plain(f.year||f.amount),per:f.end?'loan':(f.sub?'s':'')+(f.year?'year':'month'),date:f.date||'',left:f.end&&k?String(monthsTo(k,f.end)+1):'',...(k&&f.from>k?{skip:true,from:f.from}:{}),paid:same?f.paid:false})):[{id:uid(),name:'',amount:'',paid:false}]}}
+function fill(k,src){const same=k&&st.months[k];return{salary:src?plain(src.salary):'',saving:src?plain(src.saving):'',weekly:src?plain(src.weekly):'',initial:plain(st.initial),done:src&&k?src.fixed.filter(f=>f.end&&f.end<k).map(f=>({name:f.name,amount:f.amount,end:f.end})):[],fixed:src?src.fixed.filter(f=>!k||!f.end||f.end>=k).map(f=>({id:f.id,name:f.name,amount:plain(f.year||f.amount),per:f.end?'loan':(f.sub?'s':'')+perKey(every(f)),date:f.date||'',left:f.end&&k?String(monthsTo(k,f.end)+1):'',...(k&&f.from>k?{skip:true,from:f.from}:{}),paid:same?f.paid:false})):[{id:uid(),name:'',amount:'',paid:false}]}}
 const val=s=>parseMoney(s)||0;
-const isYear=f=>f.per==='year'||f.per==='syear',isSub=f=>f.per==='smonth'||f.per==='syear';
+// Tipo de un gasto fijo en el asistente: month, m2, m3… o year, con una s delante si es suscripción; loan si es a plazos.
+const perKey=n=>n===1?'month':n===12?'year':'m'+n,evOf=f=>/year$/.test(f.per)?12:+(/m(\d+)$/.exec(f.per)?.[1]||1),isYear=f=>evOf(f)>1,isSub=f=>/^s/.test(f.per);
+const perData=(total,n)=>n>1?{year:total,...(n<12?{every:n}:{})}:{};
 const cuotas=s=>/^\d{1,3}$/.test(String(s).trim())&&+s>0?+s:0;
 const skips=f=>!!f.skip&&f.per!=='loan',draftFrom=(f,k)=>f.from>k?f.from:startFrom({sub:isSub(f),date:f.date,year:isYear(f)},k,today()); // ya pagado de antes: aún no descuenta
-const part=f=>skips(f)?0:isYear(f)?monthPart(val(f.amount)):val(f.amount); // lo que un gasto fijo del asistente resta cada mes
-const partTxt=n=>n?`Apartas ${eur(monthPart(n))} cada mes`:'Se aparta una doceava parte cada mes';
-const PER={month:'Al mes',year:'Al año',smonth:'Suscripción/mes',syear:'Suscripción/año',loan:'A plazos'};
+const part=f=>skips(f)?0:monthPart(val(f.amount),evOf(f)); // lo que un gasto fijo del asistente resta cada mes
+const partTxt=(v,n)=>v?`Apartas ${eur(monthPart(v,n))} cada mes`:'Se aparta una parte cada mes';
+const evName=n=>n===12?'Cada año':cap(everyTxt(n)),perOpts=f=>{const o=(v,l)=>`<option value="${v}" ${v===(f.per||'month')?'selected':''}>${l}</option>`;return`<optgroup label="Fijo">${EVERY.map(n=>o(perKey(n),evName(n))).join('')}</optgroup><optgroup label="Suscripción">${EVERY.map(n=>o('s'+perKey(n),'Suscr. '+evName(n).toLowerCase())).join('')}</optgroup>${o('loan','A plazos')}`};
 // Lo que se pregunta de más según el tipo de gasto fijo.
 const skipBox=(f,i)=>`<label class="chk"><input type="checkbox" data-skip="${i}" ${f.skip?'checked':''}>Ya estaba pagado: no descontar en ${mName(st.draft.key)}</label>`;
-const perExtra=(f,i)=>isSub(f)?`<label for="fd${i}">¿Cuándo es el próximo cobro?<input id="fd${i}" type="date" data-f="${i}" data-p="date" value="${esc(f.date||'')}"></label>${skipBox(f,i)}`:f.per==='loan'?`<label for="fd${i}">Cuotas que quedan, contando esta<input id="fd${i}" data-f="${i}" data-p="left" inputmode="numeric" autocomplete="off" placeholder="5" value="${esc(f.left||'')}"></label>`:f.skip?skipBox(f,i):'';
+const perExtra=(f,i)=>isSub(f)||isYear(f)&&f.date?`<label for="fd${i}">¿Cuándo es el próximo cobro?${isSub(f)?'':' (opcional)'}<input id="fd${i}" type="date" data-f="${i}" data-p="date" value="${esc(f.date||'')}"></label>${skipBox(f,i)}`:f.per==='loan'?`<label for="fd${i}">Cuotas que quedan, contando esta<input id="fd${i}" data-f="${i}" data-p="left" inputmode="numeric" autocomplete="off" placeholder="5" value="${esc(f.left||'')}"></label>`:f.skip?skipBox(f,i):'';
 const loanTxt=(n,k)=>n?`Última cuota en ${mName(addMonth(k,n-1))}. Después se quita solo.`:'Se quitará solo al pagar la última cuota.';
 function rest(d){return val(d.salary)-sum(d.fixed,part)-val(d.saving)-(d.key?sum(weeksOf(d.key),w=>Math.round(val(d.weekly)*w.days/7)):0)}
 function wizard(){
@@ -71,7 +73,7 @@ function wizard(){
     <div class="pick">${[[c,'El mes en el que estamos'],[n,'El mes en el que vamos a entrar']].map(([k,t])=>`<button data-a="month" data-k="${k}" class="${k===(late&&!st.months[n]?n:c)?'on':''}">${cap(mName(k))}<small>${t}${st.months[k]?' · ya preparado, puedes cambiarlo':''}</small></button>`).join('')}</div>
     <label for="other">Otro mes<select id="other"><option value="">Elegir…</option>${[-6,-5,-4,-3,-2,-1,2,3,4,5,6].map(i=>addMonth(c,i)).map(k=>`<option value="${k}">${cap(mName(k))}</option>`).join('')}</select></label>`,
    ()=>`<h1>¿Cuánto has cobrado?</h1><p class="mut">La nómina neta que usarás en ${mName(d.key)}.</p>${field('salary','Nómina',d.salary)}`,
-   ()=>`<h1>Gastos fijos</h1><p class="mut">Alquiler, facturas, suscripciones y todo lo que pagas sí o sí. Si se paga una vez al año, pon el total. Si es un préstamo, elige «A plazos» y se quitará solo.</p>${(d.done||[]).length?`<p class="tip"><small>${d.done.map(f=>`<strong>${esc(f.name)}</strong> terminó en ${mName(f.end)}. Tienes ${eur(f.amount)} más al mes.`).join('<br>')}</small></p>`:''}<div class="pick" id="fixed">${d.fixed.map((f,i)=>`<div class="fx"><input id="fn${i}" data-f="${i}" data-p="name" aria-label="Concepto" placeholder="Concepto" value="${esc(f.name)}"><input id="fa${i}" data-f="${i}" data-p="amount" aria-label="Importe" inputmode="decimal" placeholder="0,00" value="${esc(f.amount)}"><select data-per="${i}" aria-label="Tipo de gasto">${Object.entries(PER).map(([v,l])=>`<option value="${v}" ${v===(f.per||'month')?'selected':''}>${l}</option>`).join('')}</select><button data-a="delfix" data-i="${i}" aria-label="Quitar gasto fijo">✕</button><div class="fe" id="fe${i}">${perExtra(f,i)}</div><small class="mut" id="fp${i}" hidden></small></div>`).join('')}</div><button data-a="addfix">Añadir otro gasto fijo</button>`,
+   ()=>`<h1>Gastos fijos</h1><p class="mut">Alquiler, facturas, suscripciones y todo lo que pagas sí o sí. Si se paga cada varios meses o al año, pon el importe completo. Si es un préstamo, elige «A plazos» y se quitará solo.</p>${(d.done||[]).length?`<p class="tip"><small>${d.done.map(f=>`<strong>${esc(f.name)}</strong> terminó en ${mName(f.end)}. Tienes ${eur(f.amount)} más al mes.`).join('<br>')}</small></p>`:''}<div class="pick" id="fixed">${d.fixed.map((f,i)=>`<div class="fx"><input id="fn${i}" data-f="${i}" data-p="name" aria-label="Concepto" placeholder="Concepto" value="${esc(f.name)}"><input id="fa${i}" data-f="${i}" data-p="amount" aria-label="Importe" inputmode="decimal" placeholder="0,00" value="${esc(f.amount)}"><select data-per="${i}" aria-label="Tipo de gasto">${perOpts(f)}</select><button data-a="delfix" data-i="${i}" aria-label="Quitar gasto fijo">✕</button><div class="fe" id="fe${i}">${perExtra(f,i)}</div><small class="mut" id="fp${i}" hidden></small></div>`).join('')}</div><button data-a="addfix">Añadir otro gasto fijo</button>`,
    ()=>`<h1>Ahorro fijo</h1><p class="mut">Se aparta el primer día, antes de gastar nada.</p>${field('saving','Ahorro de este mes',d.saving)}${first?`<label for="initial">¿Cuánto tienes ya ahorrado? (opcional)<input id="initial" data-d="initial" inputmode="decimal" placeholder="0,00" value="${esc(d.initial)}"></label>`:''}`,
    ()=>`<h1>Dinero por semana</h1><p class="mut">Lo que te das para una semana completa de lunes a domingo.</p>${field('weekly','Para cada semana',d.weekly)}<div id="wk"></div>`,
    ()=>{const r=rest(d),w=sum(weeksOf(d.key),w=>Math.round(val(d.weekly)*w.days/7));return`<h1>Así queda ${mName(d.key)}</h1><div>${[['Nómina',val(d.salary),'good'],['Gastos fijos',sum(d.fixed,part),'bad'],['Ahorro fijo',val(d.saving),''],['Dinero para las semanas',w,''],['Fondo de extras',r,r<0?'bad':'']].map(([a,b,c],i)=>`<div class="li row"><p>${a}${i?` <span class="mut">· ${Math.round(b/val(d.salary)*100)} %</span>`:''}</p><b class="${c}">${c==='bad'&&b>0?'−':''}${eur(b)}</b></div>`).join('')}</div>`}
@@ -84,7 +86,7 @@ function wizard(){
 function live(){
   const d=st.draft;if(!d)return;const l=$('#left'),w=$('#wk');
   if(l){const r=rest(d);l.innerHTML=`<p>${r<0?'Has repartido más de lo que cobras. Te faltan':d.step===5?'Fondo para gastos extraordinarios':'Te queda por repartir'}</p><b>${eur(Math.abs(r))}</b>`}
-  if(d.step===2)d.fixed.forEach((f,i)=>{const p=$('#fp'+i);if(p){p.hidden=!isYear(f)&&f.per!=='loan'&&!skips(f);p.textContent=skips(f)?`Se descuenta desde ${mName(draftFrom(f,d.key))}.`:f.per==='loan'?loanTxt(cuotas(f.left),d.key):partTxt(val(f.amount))}});
+  if(d.step===2)d.fixed.forEach((f,i)=>{const p=$('#fp'+i);if(p){p.hidden=!isYear(f)&&f.per!=='loan'&&!skips(f);p.textContent=skips(f)?`Se descuenta desde ${mName(draftFrom(f,d.key))}.`:f.per==='loan'?loanTxt(cuotas(f.left),d.key):partTxt(val(f.amount),evOf(f))}});
   if(w)w.innerHTML=`<p class="note">Las semanas que el mes corta reciben su parte proporcional por días:</p>`+weeksOf(d.key).map(x=>`<div class="li row"><p>${dShort(x.start)} a ${dShort(x.end)} <span class="mut">· ${x.days} ${x.days===1?'día':'días'}</span></p><b>${eur(Math.round(val(d.weekly)*x.days/7))}</b></div>`).join('');
 }
 function next(){
@@ -99,7 +101,7 @@ function next(){
   // Gastos anuales que ya no están: lo que se había apartado no debe perderse.
   const pk=st.months[d.key]?d.key:keys().filter(k=>k<d.key).at(-1),lost=pk?st.months[pk].fixed.filter(f=>f.year&&!d.fixed.some(x=>x.id===f.id&&isYear(x)&&val(x.amount))).map(f=>({name:f.name,amount:reserve(st,f.id,addMonth(d.key,-1)).kept})).filter(x=>x.amount>0):[];
   if(!keys().length)st.initial=val(d.initial);
-  st.months[d.key]={salary:val(d.salary),saving:val(d.saving),weekly:val(d.weekly),upd:Date.now(),ok:st.months[d.key]?.ok||[],fixed:d.fixed.filter(f=>val(f.amount)).map(f=>({id:f.id,name:f.name.trim()||'Gasto fijo',amount:part({...f,skip:false}),paid:skips(f)?false:f.paid,...(isYear(f)?{year:val(f.amount)}:{}),...(skips(f)?{from:draftFrom(f,d.key)}:{}),...fixedExtra({sub:isSub(f),date:f.date,end:f.per==='loan'?addMonth(d.key,cuotas(f.left)-1):''})}))};
+  st.months[d.key]={salary:val(d.salary),saving:val(d.saving),weekly:val(d.weekly),upd:Date.now(),ok:st.months[d.key]?.ok||[],fixed:d.fixed.filter(f=>val(f.amount)).map(f=>({id:f.id,name:f.name.trim()||'Gasto fijo',amount:part({...f,skip:false}),paid:skips(f)?false:f.paid,...perData(val(f.amount),evOf(f)),...(skips(f)?{from:draftFrom(f,d.key)}:{}),...fixedExtra({sub:isSub(f),year:isYear(f),date:f.date,end:f.per==='loan'?addMonth(d.key,cuotas(f.left)-1):''})}))};
   view=d.key;st.draft=null;tab='mes';save();render();scrollTo(0,0);
   offerKept(lost);
 }
@@ -203,7 +205,7 @@ function openSheet(x,on,fix){
   D.innerHTML=`<form id="add"><div class="row"><h2 id="shh">${x?'Editar':o?'Editar gasto fijo':fix?'Nuevo gasto fijo':'Añadir'}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>
   <fieldset class="seg to" aria-label="Tipo" ${fix?'hidden':''}>${seg('kind','',fix?[['fijo','Gasto fijo']]:[['gasto','Gasto'],['ingreso','Ingreso']],inc?'ingreso':fix?'fijo':'gasto')}</fieldset>
   <label for="amt"><span id="amtl">Importe</span><input class="huge" id="amt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${x?plain(x.amount):o?plain(o.year||o.amount):''}"></label>
-  ${fix?`<fieldset class="seg t3"><legend>¿Qué tipo de gasto es?</legend>${seg('fk','',[['fijo','Fijo'],['sub','Suscripción'],['loan','A plazos']],o?.end?'loan':o?.sub?'sub':'fijo')}</fieldset><fieldset class="seg to" id="perbox"><legend>¿Cada cuánto se paga?</legend>${seg('per','',[['month','Mensual'],['year','Anual']],o?.year?'year':'month')}</fieldset><label for="fdate" id="fdbox" hidden>¿Cuándo es el próximo cobro?<input id="fdate" type="date" value="${esc(o?.date||'')}"></label><label class="chk" id="skbox"><input type="checkbox" id="fskip" ${o?.from>view?'checked':''}>Ya estaba pagado: no descontar en ${mName(view)}</label><label for="fleft" id="flbox" hidden>Cuotas que quedan, contando la de ${mName(view)}<input id="fleft" inputmode="numeric" autocomplete="off" placeholder="5" value="${o?.end?monthsTo(view,o.end)+1:''}"></label>`:''}
+  ${fix?`<fieldset class="seg t3"><legend>¿Qué tipo de gasto es?</legend>${seg('fk','',[['fijo','Fijo'],['sub','Suscripción'],['loan','A plazos']],o?.end?'loan':o?.sub?'sub':'fijo')}</fieldset><label for="per" id="perbox">¿Cada cuánto se paga?<select id="per">${EVERY.map(n=>`<option value="${n}" ${n===(o?every(o):1)?'selected':''}>${evName(n)}</option>`).join('')}</select></label><label for="fdate" id="fdbox" hidden><span>¿Cuándo es el próximo cobro?</span><input id="fdate" type="date" value="${esc(o?.date||'')}"></label><label class="chk" id="skbox"><input type="checkbox" id="fskip" ${o?.from>view?'checked':''}>Ya estaba pagado: no descontar en ${mName(view)}</label><label for="fleft" id="flbox" hidden>Cuotas que quedan, contando la de ${mName(view)}<input id="fleft" inputmode="numeric" autocomplete="off" placeholder="5" value="${o?.end?monthsTo(view,o.end)+1:''}"></label>`:''}
   <div class="${fix?'':'f2'}"><label for="note">Concepto<input id="note" autocomplete="off" maxlength="80" placeholder="Opcional" value="${esc(x?.note||o?.name||'')}"></label><label for="date" id="datebox">Fecha<input id="date" type="date" value="${d}"></label></div>
   ${fix?'':`<div class="chips" id="sugs" role="group" aria-label="Conceptos habituales"></div>
   <div id="catbox" role="group" aria-labelledby="catl"><p class="lb" id="catl">Categoría <span class="mut">(opcional)</span></p><div class="chips" id="cats">${[...new Set([...CATS,...ownCats(st).slice(0,6),...(x?.cat?[x.cat]:[])])].map(c=>`<button type="button" data-a="cat" data-c="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" data-a="cat" data-c="+">Otra…</button></div><input id="catn" aria-label="Nombre de la categoría" autocomplete="off" maxlength="24" placeholder="Escribe el nombre" hidden></div>`}
@@ -221,10 +223,10 @@ function syncSheet(){ // muestra solo los campos del tipo elegido
   if(fj)fixHint();else{$('#catbox').hidden=k!=='gasto';drawSugs()}
 }
 function fixHint(){
-  const fk=$('[name=fk]:checked').value,loan=fk==='loan',y=!loan&&$('[name=per]:checked').value==='year',n=val($('#amt').value);
-  $('#perbox').hidden=loan;$('#fdbox').hidden=fk!=='sub';$('#flbox').hidden=!loan;$('#skbox').hidden=loan;$('#note').placeholder=loan?'Préstamo':fk==='sub'?'Spotify':'Seguro';$('#amtl').textContent=y?'Importe de todo el año':loan?'Importe de cada cuota':'Importe';
+  const fk=$('[name=fk]:checked').value,loan=fk==='loan',ev=loan?1:+$('#per').value,y=ev>1,n=val($('#amt').value);
+  $('#perbox').hidden=loan;$('#fdbox').hidden=loan||fk!=='sub'&&!y;$('#fdbox span').textContent='¿Cuándo es el próximo cobro?'+(fk==='sub'?'':' (opcional)');$('#flbox').hidden=!loan;$('#skbox').hidden=loan;$('#note').placeholder=loan?'Préstamo':fk==='sub'?'Spotify':'Seguro';$('#amtl').textContent=y?ev===12?'Importe de todo el año':'Importe de cada pago':loan?'Importe de cada cuota':'Importe';
   const sk=!loan&&$('#fskip').checked,sf=sk&&startFrom({sub:fk==='sub',date:$('#fdate').value,year:y},view,today());
-  $('#fixhint small').textContent=(sk?`En ${mName(view)} no se descuenta nada. Empieza en ${mName(sf)}${y?', y desde entonces '+partTxt(n).replace(/^./,c=>c.toLowerCase()):''}. `:(y?partTxt(n)+'. Esa parte se':'Se')+` descuenta de extras en ${mName(view)} y se repetirá en los meses que prepares después${loan?', hasta la última cuota':''}. `)+(loan?loanTxt(cuotas($('#fleft').value),view):fk==='sub'?'Con la fecha de cobro, te avisaré al abrir Orbitra cuando se acerque.':'')+(later=>later?` ${cap(mName(later))} ya está preparado y no cambia.`:'')(keys().find(k=>k>view));
+  $('#fixhint small').textContent=(sk?`En ${mName(view)} no se descuenta nada. Empieza en ${mName(sf)}${y?', y desde entonces '+partTxt(n,ev).replace(/^./,c=>c.toLowerCase()):''}. `:(y?partTxt(n,ev)+'. Esa parte se':'Se')+` descuenta de extras en ${mName(view)} y se repetirá en los meses que prepares después${loan?', hasta la última cuota':''}. `)+(loan?loanTxt(cuotas($('#fleft').value),view):fk==='sub'||y?'Con la fecha de cobro, te avisaré al abrir Orbitra cuando se acerque.':'')+(later=>later?` ${cap(mName(later))} ya está preparado y no cambia.`:'')(keys().find(k=>k>view));
 }
 const shut=()=>{const D=$('#sheet');if(D.open)D.close();D.innerHTML='';editId=editFx=null};
 // Una semana desplegable: gasto de cada día, total y resultado.
@@ -269,18 +271,18 @@ function mes(){
 }
 // Gastos fijos del mes, separados por tipo.
 function fixedList(l){
-  const row=f=>{const wait=!due(f,view),n=[wait?`Ya estaba pagado. Se descuenta desde ${mName(f.from)}`:'',f.year?wait?eur(f.year)+' al año':yearTxt(f):'',f.end?(n=>n<=1?'Última cuota':`Quedan ${n} cuotas · termina en ${mName(f.end)}`)(monthsTo(view,f.end)+1):'',f.sub?f.date?`Se renueva el ${dt(renewal(f,today())).toLocaleDateString('es-ES',{day:'numeric',month:'long'})}`:'Sin fecha de cobro. Tócala para ponerla y recibir avisos':''].filter(Boolean);
-    return `<div class="li row fxr ${f.paid&&!wait?'done':''}"><label class="ckl"><input type="checkbox" aria-label="${esc(f.name)}: pagado" ${wait?'checked disabled':`data-paid="${esc(f.id)}" ${f.paid?'checked':''}`}></label><button class="mv row" data-a="editfx" data-id="${esc(f.id)}"><p class="g">${esc(f.name)}${n.map(t=>`<br><small class="mut">${t}</small>`).join('')}</p><b class="${wait?'mut':'bad'}">${wait?'':'−'}${eur(due(f,view))}</b></button></div>${f.sub&&f.date?`<a class="cl" href="${esc(calLink(f,today(),eur(f.year||f.amount)))}" target="_blank" rel="noopener noreferrer">Crear aviso en Google Calendar<span class="sr"> para ${esc(f.name)}</span></a>`:''}`};
-  const g=[['Todos los meses',l.filter(f=>!f.sub&&!f.end)],['Suscripciones',l.filter(f=>f.sub)],['A plazos',l.filter(f=>f.end)]].filter(x=>x[1].length);
+  const row=f=>{const wait=!due(f,view),n=[wait?`Ya estaba pagado. Se descuenta desde ${mName(f.from)}`:'',f.year?wait?eur(f.year)+' '+everyTxt(every(f)):yearTxt(f):'',f.end?(n=>n<=1?'Última cuota':`Quedan ${n} cuotas · termina en ${mName(f.end)}`)(monthsTo(view,f.end)+1):'',f.date?`${f.sub?'Se renueva':'Se paga'} el ${dt(renewal(f,today())).toLocaleDateString('es-ES',{day:'numeric',month:'long'})}`:f.sub?'Sin fecha de cobro. Tócala para ponerla y recibir avisos':''].filter(Boolean);
+    return `<div class="li row fxr ${f.paid&&!wait?'done':''}"><label class="ckl"><input type="checkbox" aria-label="${esc(f.name)}: pagado" ${wait?'checked disabled':`data-paid="${esc(f.id)}" ${f.paid?'checked':''}`}></label><button class="mv row" data-a="editfx" data-id="${esc(f.id)}"><p class="g">${esc(f.name)}${n.map(t=>`<br><small class="mut">${t}</small>`).join('')}</p><b class="${wait?'mut':'bad'}">${wait?'':'−'}${eur(due(f,view))}</b></button></div>${renewal(f,today())?`<a class="cl" href="${esc(calLink(f,today(),eur(f.year||f.amount)))}" target="_blank" rel="noopener noreferrer">Crear aviso en Google Calendar<span class="sr"> para ${esc(f.name)}</span></a>`:''}`};
+  const g=[['Fijos',l.filter(f=>!f.sub&&!f.end)],['Suscripciones',l.filter(f=>f.sub)],['A plazos',l.filter(f=>f.end)]].filter(x=>x[1].length);
   return g.map(([t,a])=>(g.length>1||a[0].sub||a[0].end?`<p class="grp row"><span>${t}</span><small class="mut">${eur(sum(a,f=>f.amount))} al mes</small></p>`:'')+a.map(row).join('')).join('');
 }
 const seenRen=()=>{try{return JSON.parse(localStorage.getItem('orbit-seen'))||{}}catch(e){return{}}};
 function renewCard(){
   const s=seenRen(),l=upcoming(st,today()).filter(r=>s[r.f.id]!==r.on);
-  return l.map(r=>`<div class="ren row"><p><strong>${esc(r.f.name)}</strong> se renueva ${r.days===0?'hoy':r.days===1?'mañana':`en ${r.days} días`}<br><small class="mut">${cap(dt(r.on).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}))} · ${eur(r.f.year||r.f.amount)}</small></p><button data-a="seen" data-id="${esc(r.f.id)}" data-on="${r.on}">Vale</button></div>`).join('');
+  return l.map(r=>`<div class="ren row"><p><strong>${esc(r.f.name)}</strong> ${r.f.sub?'se renueva':'se paga'} ${r.days===0?'hoy':r.days===1?'mañana':`en ${r.days} días`}<br><small class="mut">${cap(dt(r.on).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}))} · ${eur(r.f.year||r.f.amount)}</small></p><button data-a="seen" data-id="${esc(r.f.id)}" data-on="${r.on}">Vale</button></div>`).join('');
 }
-// Estado de un gasto anual en el mes que se está viendo.
-function yearTxt(f){const r=reserve(st,f.id,view);return `${eur(f.year)} al año · `+(f.paid?'Pagado este mes'+(f.year>r.before?`, faltaban ${eur(f.year-r.before)}`:''):r.kept>=f.year?'Ya lo tienes todo apartado':`Llevas ${eur(r.kept)} apartados`)}
+// Estado de un gasto de cada varios meses en el mes que se está viendo.
+function yearTxt(f){const r=reserve(st,f.id,view);return `${eur(f.year)} ${everyTxt(every(f))} · `+(f.paid?'Pagado este mes'+(f.year>r.before?`, faltaban ${eur(f.year-r.before)}`:''):r.kept>=f.year?'Ya lo tienes todo apartado':`Llevas ${eur(r.kept)} apartados`)}
 const weekOf=d=>weeksOf(d.slice(0,7)).find(w=>w.start<=d&&d<=w.end).start;
 // Desplegables de semana y categoría: solo lo que hay en el mes. Se quitan solos si dejan de tener sentido.
 function movPick(){
@@ -447,11 +449,11 @@ function addFixed(){
   if(!n)return bad('Escribe un importe. Ejemplo: 23,50');if(!name)return bad('Escribe el concepto para reconocerlo.');
   const m=st.months[view],fk=$('[name=fk]:checked').value,loan=fk==='loan',cu=cuotas($('#fleft').value);if(loan&&!cu)return bad('Escribe cuántas cuotas quedan.');
   const skip=!loan&&$('#fskip').checked,later=keys().find(k=>k>view),i=m.fixed.findIndex(f=>f.id===editFx),old=m.fixed[i];if(editFx&&!old)return bad('Este gasto ya no está. Cierra y vuelve a abrir la lista.');if(skip&&later&&!old)return bad(`Ya tienes preparado ${mName(later)}. Cambia a ese mes y añádelo allí, sin marcar la casilla.`);
-  const year=!loan&&$('[name=per]:checked').value==='year',f={id:old?old.id:uid(),name,amount:year?monthPart(n):n,paid:!!old&&!skip&&old.paid,...(year?{year:n}:{}),...fixedExtra({sub:fk==='sub',date:$('#fdate').value,end:loan?addMonth(view,cu-1):''})};if(skip)f.from=old?.from>view&&old.date===f.date&&!old.year===!year?old.from:startFrom(f,view,today());
+  const ev=loan?1:+$('#per').value,year=ev>1,f={id:old?old.id:uid(),name,amount:monthPart(n,ev),paid:!!old&&!skip&&old.paid,...perData(n,ev),...fixedExtra({sub:fk==='sub',year,date:$('#fdate').value,end:loan?addMonth(view,cu-1):''})};if(skip)f.from=old?.from>view&&old.date===f.date&&!old.year===!year?old.from:startFrom(f,view,today());
   const kept=old?.year&&!year?reserve(st,old.id,addMonth(view,-1)).kept:0;if(old)m.fixed[i]=f;else m.fixed.push(f);m.upd=Date.now();opened.fx=true;
   shut();save();render();if(kept)return offerKept([{name:old.name,amount:kept}]);
   glow(`[data-a=editfx][data-id="${f.id}"]`);if(old)return toast('Cambio guardado',()=>{m.fixed=m.fixed.map(x=>x===f?old:x);m.upd=Date.now()});
-  toast(skip?`Añadido. Se descuenta desde ${mName(f.from)}`:year?`Gasto anual añadido: apartas ${eur(f.amount)} al mes`:'Gasto fijo añadido: '+eur(n),()=>{m.fixed=m.fixed.filter(x=>x!==f);m.upd=Date.now()});
+  toast(skip?`Añadido. Se descuenta desde ${mName(f.from)}`:year?`Añadido: apartas ${eur(f.amount)} al mes`:'Gasto fijo añadido: '+eur(n),()=>{m.fixed=m.fixed.filter(x=>x!==f);m.upd=Date.now()});
 }
 function dropFixed(){
   const m=st.months[view],all=m.fixed,f=all.find(x=>x.id===editFx);shut();if(!f)return;const kept=f.year?reserve(st,f.id,addMonth(view,-1)).kept:0;
@@ -475,11 +477,11 @@ document.addEventListener('input',e=>{const t=e.target,d=st.draft;
   else if(t.dataset.f){d.fixed[+t.dataset.f][t.dataset.p]=t.dataset.p==='amount'?t.value.trim():t.value;if(t.dataset.p==='date')delete d.fixed[+t.dataset.f].from;save();live()}
   else if(t.id==='note'&&$('#cats')){drawSugs();const h=!catOwn&&habits(st,today()).find(h=>h.note.toLowerCase()===t.value.trim().toLowerCase());if(h&&h.cat)setCat(h.cat,false)}
   else if(t.id==='afa')drawAfford();
-  else if((t.id==='amt'||t.id==='fleft')&&$('[name=per]'))fixHint();
+  else if((t.id==='amt'||t.id==='fleft')&&$('#per'))fixHint();
   else if(t.id==='q'){q=t.value;$('#list').innerHTML=movList()}
 });
 document.addEventListener('change',async e=>{const t=e.target;
-  if(t.name==='kind'||t.name==='src'||t.name==='per'||t.name==='fk'||t.id==='fskip'||t.id==='fdate')syncSheet();
+  if(t.name==='kind'||t.name==='src'||t.id==='per'||t.name==='fk'||t.id==='fskip'||t.id==='fdate')syncSheet();
   else if(t.name==='theme')theme.set(t.value);
   else if(t.id==='fweek'||t.id==='fcat'){if(t.id==='fweek')fWeek=t.value;else fCat=t.value;render();$('#'+t.id).focus({preventScroll:true})}
   else if(t.id==='tips'){try{localStorage.setItem('orbit-tips',t.checked?'1':'0')}catch(x){}}
