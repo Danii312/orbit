@@ -19,18 +19,26 @@ function weeksOf(k){
   }
   return out;
 }
+// Un mes se lleva por semanas o entero. Entero: m.whole es el dinero de todo el mes y m.weekly su equivalente por semana,
+// que usan los cálculos comunes. calc().weeks tiene entonces un solo periodo, del primer al último día.
+const perWeek=(whole,k)=>Math.round(whole*7/lastDay(k)),isWhole=m=>m?.whole!=null;
 // f.from: primer mes en el que descuenta un gasto que ya estaba pagado de antes.
 const due=(f,k)=>f.from&&f.from>k?0:f.amount;
 function calc(st,k,today){
   const m=st.months[k],mv=st.moves.filter(x=>!x.del&&x.date.slice(0,7)===k),of=t=>sum(mv.filter(x=>x.type===t),x=>x.amount);
-  const weeks=weeksOf(k).map(w=>{
-    const budget=Math.round(m.weekly*w.days/7),spent=sum(mv.filter(x=>x.type==='semana'&&x.date>=w.start&&x.date<=w.end),x=>x.amount);
+  const whole=isWhole(m),weeks=(whole?[{start:k+'-01',end:k+'-'+pad(lastDay(k)),days:lastDay(k)}]:weeksOf(k)).map(w=>{
+    const budget=whole?m.whole:Math.round(m.weekly*w.days/7),spent=sum(mv.filter(x=>x.type==='semana'&&x.date>=w.start&&x.date<=w.end),x=>x.amount);
     return {...w,budget,spent,left:budget-spent,closed:w.end<today,ok:budget<=spent||(m.ok||[]).includes(w.start),now:w.start<=today&&today<=w.end};
   });
   const fixed=sum(m.fixed,f=>due(f,k)),weekSum=sum(weeks,w=>w.budget),direct=sum(mv.filter(x=>x.type==='ingreso'&&x.to==='ahorro'),x=>x.amount),income=of('ingreso')-direct,extraSpent=of('extra'),out=of('ahorro');
   const over=sum(weeks,w=>Math.max(-w.left,0)),fromWeeks=sum(weeks,w=>w.closed&&w.ok?Math.max(w.left,0):0);
   const extraBase=m.salary+income-fixed-m.saving-weekSum,extraLeft=extraBase-extraSpent-over,ended=k+'-'+pad(lastDay(k))<today,kept=k+'-01'<=today?m.saving:0; // el ahorro fijo cuenta desde el día 1, no al preparar el mes
-  return {m,mv,weeks,fixed,weekSum,income,direct,extraSpent,out,over,fromWeeks,extraBase,extraLeft,ended,kept,saved:kept+fromWeeks+(ended?extraLeft:0)+direct-out};
+  return {m,mv,whole,weeks,fixed,weekSum,income,direct,extraSpent,out,over,fromWeeks,extraBase,extraLeft,ended,kept,saved:kept+fromWeeks+(ended?extraLeft:0)+direct-out};
+}
+// Semanas de calendario de un mes, también si se lleva entero. En ese caso el presupuesto es la parte proporcional y no hay sobrante propio.
+function calWeeks(st,k,today){
+  const c=calc(st,k,today);if(!c.whole)return c.weeks;
+  return weeksOf(k).map(w=>({...w,budget:Math.round(c.m.whole*w.days/lastDay(k)),spent:sum(c.mv.filter(x=>x.type==='semana'&&x.date>=w.start&&x.date<=w.end),x=>x.amount),left:null,closed:w.end<today,now:w.start<=today&&today<=w.end}));
 }
 // Gasto que se paga cada varios meses: f.year es el importe de cada pago, f.every cada cuántos meses (12 si no está)
 // y f.amount la parte que se aparta cada mes (hacia arriba, para no quedarse corto).
@@ -74,13 +82,13 @@ const savedAt=(st,k,end,today)=>totalSaved({...st,months:Object.fromEntries(Obje
 // Últimos periodos ya empezados, por semanas o por meses.
 function periods(st,today,by,max){
   const ks=Object.keys(st.months).sort().filter(k=>k+'-01'<=today);
-  const a=by==='semanas'?ks.flatMap(k=>calc(st,k,today).weeks.filter(w=>w.start<=today).map(w=>({k,start:w.start,end:w.end,spent:w.spent,budget:w.budget,left:w.left,open:!w.closed})))
+  const a=by==='semanas'?ks.flatMap(k=>calWeeks(st,k,today).filter(w=>w.start<=today).map(w=>({k,start:w.start,end:w.end,spent:w.spent,budget:w.budget,left:w.left,open:!w.closed})))
     :ks.map(k=>{const c=calc(st,k,today);return{k,start:k+'-01',end:k+'-'+pad(lastDay(k)),spent:sum(c.mv.filter(isGasto),x=>x.amount),saved:c.saved,open:!c.ended}});
   return a.slice(-max).map(p=>({...p,total:savedAt(st,p.k,p.end,today)}));
 }
-// Gasto semanal real: media de las últimas semanas terminadas (las partidas cuentan por sus días).
+// Gasto semanal real: media de las últimas semanas terminadas (las partidas cuentan por sus días), se lleve el mes como se lleve.
 function weekAvg(st,today){
-  const w=Object.keys(st.months).sort().flatMap(k=>calc(st,k,today).weeks).filter(w=>w.closed).slice(-10),days=sum(w,x=>x.days);
+  const w=Object.keys(st.months).sort().flatMap(k=>calWeeks(st,k,today)).filter(w=>w.closed).slice(-10),days=sum(w,x=>x.days);
   return days?{avg:Math.round(sum(w,x=>x.spent)/days*7),days}:null;
 }
 const monthsTo=(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+ +b.slice(5)- +a.slice(5);
@@ -128,17 +136,79 @@ function calLink(f,today,price){
   const n=every(f),when=n>1&&n<12?everyTxt(n):f.year?`el ${d} de ${new Date(2024,+f.date.slice(5,7)-1,1).toLocaleDateString('es-ES',{month:'long'})}`:`el día ${d}`;
   return 'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${f.name} ${f.sub?'se renueva':'se paga'} ${when} (${price})`,dates:`${day}T100000/${day}T101500`,details:'Aviso creado desde Orbitra. Si lo cancelas, borra también este aviso.',recur:n===12?'RRULE:FREQ=YEARLY':`RRULE:FREQ=MONTHLY;${n>1?`INTERVAL=${n};`:''}BYMONTHDAY=${by}`});
 }
-// ---- ¿Me lo puedo permitir? Solo calcula: no apunta nada. ----
-// Mira por orden la semana, los extras, las dos cosas juntas y los ahorros sin asignar.
-function afford(st,price,today){
-  const c=calc(st,today.slice(0,7),today),w=c.weeks.find(x=>x.now),week=Math.max(0,w.left),extra=Math.max(0,c.extraLeft),free=Math.max(0,Math.min(unassigned(st,today),totalSaved(st,today))),saved=Math.max(0,totalSaved(st,today)),h=habitSave(st,today).amount;
-  const days=daysTo(today,w.end)+1,next=c.weeks.find(x=>x.start>today&&x.left>=price)||null;
-  const r={price,week,extra,free,saved,days,habit:h,how:price<=week?'week':price<=extra?'extra':price<=week+extra?'both':price<=free?'free':price<=saved?'goals':'no',next:price>week&&next?next.start:null,goals:[]};
-  if(r.how==='no'){r.miss=price-saved;r.when=h>0?addMonth(today.slice(0,7),Math.ceil(r.miss/h)):null}
-  // Qué cambiaría en los objetivos con fecha si saliera de ahorros.
-  const a=goalPlans(st,today),b=goalPlans({...st,moves:[...st.moves,{id:'_',date:today,type:'ahorro',amount:Math.min(price,free),upd:0,note:'',del:false}]},today);
-  for(const p of st.pots)if(a[p.id]&&b[p.id]&&!a[p.id].late&&b[p.id].left>a[p.id].left)r.goals.push({name:p.name,by:p.by,from:a[p.id],to:b[p.id]});
+// ---- ¿Me lo puedo permitir? Solo aconseja: no apunta ni bloquea nada. ----
+// Semana: lo de casi todas las semanas. Extras: lo que no pasa cada semana y los imprevistos. Ahorros: lo grande y planeado.
+const WEEKLY=['Comida','Transporte','Ocio'],BASIC=['Comida','Transporte'],NEEDED=[...BASIC,'Casa','Recibos','Salud']; // en NEEDED no se propone recortar
+// De dónde se suele pagar una categoría: lo que haya hecho la persona o, sin datos, lo habitual.
+function usualFreq(st,cat){
+  const a=st.moves.filter(x=>isGasto(x)&&x.cat===cat&&x.type!=='ahorro').slice(-20),w=a.filter(x=>x.type==='semana').length;
+  return a.length>=3?w*2>=a.length?'often':'rare':WEEKLY.includes(cat)?'often':'rare';
+}
+// q: {price, cat, freq:'often'|'rare', need:'need'|'nice'|'whim'}
+function advise(st,q,today){
+  const r=adviceFor(st,q,today),c=calc(st,today.slice(0,7),today),fw=weeksOf(today.slice(0,7)).filter(x=>x.start>today).length,sol=r.sol={};
+  // Si ya faltan extras, lo que se pueda evitar deja de ser buena idea aunque quepa en la semana.
+  if(c.extraLeft<0){r.lack=-c.extraLeft;if(r.need!=='need'&&r.level==='good')r.level='warn'}
+  if(r.level==='good')return r;
+  // Salidas: hasta cuánto iría bien, cómo recuperarlo en las semanas que quedan, pagarlo por partes o bajar el ahorro del mes.
+  const cap=down1(r.freq==='often'?r.week-r.rest:r.need==='need'?0:r.extra-(r.keep||0));if(cap>=500&&cap<r.price)sol.cap=cap;
+  const back=r.code==='none'?r.miss:r.over!==undefined&&r.freq==='often'?r.over:r.keep?r.keep-r.after:c.whole&&r.code==='weekTight'?r.rest-r.after:0;
+  if(back>0&&fw&&(c.whole?r.over===undefined&&back<=(r.freq==='often'?r.after:r.week)*.5:back/fw<=c.m.weekly*.4))sol.cut={per:Math.ceil(back/fw/100)*100,weeks:fw};
+  if(['saved','goals','none'].includes(r.code)||r.price>=10000)sol.split=Math.ceil(r.price/3);
+  if(r.need==='need'&&['saved','goals','none','extraWeek'].includes(r.code)&&c.m.saving>0)sol.saving=c.m.saving;
+  if(!Object.keys(sol).length&&!r.lack&&r.code!=='extraWait')sol.wait=r.next;
   return r;
+}
+const down1=n=>Math.floor(n/100)*100;
+function adviceFor(st,q,today){
+  const {price,cat,freq,need}=q,k=today.slice(0,7),c=calc(st,k,today),w=c.weeks.find(x=>x.now),len=lastDay(k),left=len-+today.slice(8)+1;
+  const week=Math.max(0,w.left),days=daysTo(today,w.end)+1,free=Math.max(0,Math.min(unassigned(st,today),totalSaved(st,today))),must=need==='need';
+  // Pagos de cada varios meses que tocan antes de fin de mes y aún no están apartados del todo.
+  const bills=c.m.fixed.filter(f=>f.year&&!f.paid&&due(f,k)).map(f=>({name:f.name,on:renewal(f,today),short:f.year-reserve(st,f.id,k).kept})).filter(b=>b.on&&b.on.slice(0,7)===k&&b.short>0),owed=sum(bills,b=>b.short);
+  const extra=Math.max(0,c.extraLeft-owed),base=Math.max(0,c.extraBase-owed);
+  // Lo que conviene conservar en extras: una parte proporcional a los días que quedan o lo que se suele usar, lo que sea mayor.
+  const past=Object.keys(st.months).sort().filter(m=>m<k).slice(-3).map(m=>calc(st,m,today)),usual=past.length?Math.round(sum(past,p=>p.extraSpent+p.over)/past.length):null;
+  const keep=(n,kind)=>Math.round(Math.max(base*(kind==='whim'?.9:.65),Math.min(usual||0,base))*n/len);
+  // Semanas terminadas, para saber lo normal.
+  const ws=Object.keys(st.months).sort().flatMap(m=>calWeeks(st,m,today)).filter(x=>x.closed).slice(-10),wd=sum(ws,x=>x.days),known=wd>=21;
+  const inWeek=(f,a,b)=>sum(st.moves.filter(x=>isGasto(x)&&x.date>=a&&x.date<=b&&f(x)),x=>x.amount),avg=f=>known?Math.round(inWeek(f,ws[0].start,ws.at(-1).end)/wd*7):null;
+  const r={price,cat,freq,need,week,days,end:w.end,extra,left,free,bills,usual,known,whole:c.whole,weekly:c.whole?c.m.whole:c.m.weekly,next:w.end<k+'-'+pad(len)?nextDay(w.end):addMonth(k,1)+'-01',goals:[],src:freq==='often'?'semana':'extra'};
+  if(cat&&freq==='often'){const a=avg(x=>x.cat===cat);r.catAvg=a!==null&&c.whole?Math.round(a*w.days/7):a;r.catNow=inWeek(x=>x.cat===cat,w.start,w.end)}
+  if(cat&&freq==='rare'){r.catAvg=past.length?Math.round(sum(past,p=>sum(p.mv.filter(x=>isGasto(x)&&x.cat===cat),x=>x.amount))/past.length):null;r.catNow=sum(c.mv.filter(x=>isGasto(x)&&x.cat===cat),x=>x.amount)}
+  const set=(code,level,o)=>Object.assign(r,{code,level},o);
+  // Con ahorros: cuánto sale de ellos y qué cambia en los objetivos con fecha.
+  const fromSaved=n=>{r.saved=n;const a=goalPlans(st,today),b=goalPlans({...st,moves:[...st.moves,{id:'_',date:today,type:'ahorro',amount:Math.min(n,free),upd:0,note:'',del:false}]},today);
+    for(const p of st.pots)if(a[p.id]&&b[p.id]&&!a[p.id].late&&b[p.id].left>a[p.id].left)r.goals.push({name:p.name,by:p.by,from:a[p.id],to:b[p.id]});
+    if(r.goals.length>3)r.goals.length=3;
+    if(n<=free)return set('saved','warn');return n<=Math.max(0,totalSaved(st,today))?set('goals','bad'):set('none','bad',{miss:n-Math.max(0,totalSaved(st,today))})};
+  if(freq==='often'){
+    const a=avg(x=>x.type==='semana'&&BASIC.includes(x.cat)),basic=a?Math.max(0,Math.min(a*w.days/7-inWeek(x=>x.type==='semana'&&BASIC.includes(x.cat),w.start,w.end),a/7*days*1.5)):null;
+    r.rest=Math.round(basic===null?c.m.weekly/7*(days-1)*.4:BASIC.includes(cat)?Math.max(0,basic-price):basic);r.basic=basic!==null;
+    // Con un solo fondo para todo el mes no hay lunes que lo reponga: se guarda la parte de los días que faltan, más cuanto menos falta haga.
+    if(c.whole){const pace=c.m.whole/w.days*(days-1);r.fair=Math.round(c.m.whole/w.days*days);r.rest=Math.round(Math.max(r.basic?r.rest:0,pace*(must||BASIC.includes(cat)?.5:need==='nice'?.75:.9))/100)*100}
+    if(price<=week)return set(week-price>=r.rest?'week':'weekTight',week-price>=r.rest?'good':c.whole&&!must&&week-price<r.rest*.5?'bad':'warn',{after:week-price});
+    const over=price-week;r.over=over;r.after=extra-over;
+    if(must){if(over<=extra)return set('split',r.after>=keep(left,'nice')*.5?'good':'warn');return fromSaved(over-extra)}
+    if(price>r.weekly)return set('weekBig',over<=extra-keep(left,need)?'warn':'bad');
+    return set('weekWait',over<=extra-keep(left,need)?'warn':'bad');
+  }
+  r.after=extra-price;
+  if(must){if(price<=extra)return set('extraNeed',r.after>=keep(left,'nice')*.5?'good':'warn');
+    if(price<=extra+week){r.src='extra';return set('extraWeek','warn',{over:price-extra,after:week+extra-price})}
+    return fromSaved(price-extra)}
+  if(price>extra)return set('plan','bad',{by:addMonth(k,price<=base?1:3),slice:up5(price/3)});
+  r.keep=keep(left,need);if(r.after>=r.keep)return set('extra','good');
+  // Primer día del mes en el que, sin más gastos de extras, quedaría margen suficiente.
+  let on=null;for(let d=+today.slice(8)+1;d<=len&&!on;d++)if(r.after>=keep(len-d+1,need))on=k+'-'+pad(d);
+  return set('extraWait',r.after<r.keep*.6?'bad':'warn',{on});
+}
+// ---- Cuando faltan extras: qué se puede hacer este mes. null si no falta nada. ----
+function rescue(st,today){
+  const k=today.slice(0,7);if(!st.months[k])return null;const c=calc(st,k,today);if(c.extraLeft>=0)return null;
+  const short=-c.extraLeft,ahead=c.weeks.filter(w=>w.end>=today&&w.left>0),room=sum(ahead,w=>w.left),free=Math.max(0,Math.min(unassigned(st,today),totalSaved(st,today)));
+  const subs=c.m.fixed.filter(f=>f.sub),flex=Object.entries(byCat(st,k,31)).filter(([n])=>!NEEDED.includes(n)&&n!=='Sin categoría').sort((a,b)=>b[1]-a[1])[0];
+  // El ahorro fijo ya cuenta dentro del total: lo que falte de verdad es lo que no cubren ni las semanas ni los ahorros.
+  return {short,room,share:room?short/room:null,weeks:ahead.length,saving:Math.min(c.m.saving,short),free,hole:Math.max(0,short-room-Math.max(0,totalSaved(st,today))),subs:{n:subs.length,sum:sum(subs,f=>f.amount)},flex:flex?{name:flex[0],sum:flex[1]}:null,later:c.m.fixed.filter(f=>!f.paid&&!f.year&&due(f,k)&&f.amount>0).sort((a,b)=>b.amount-a.amount)[0]||null};
 }
 // ---- Resumen de un mes y propuesta de reparto para el siguiente. ----
 const up5=n=>Math.ceil(n/500)*500,down5=n=>Math.floor(n/500)*500; // múltiplos de 5 €
@@ -149,11 +219,11 @@ function summary(st,k,today){
 // Devuelve {why, saving, weekly} o {why} si no hay nada que cambiar; null si ya no toca proponer.
 function propose(st,k,today){
   const to=addMonth(k,1),t=st.months[to];if(to<today.slice(0,7)||t&&to===today.slice(0,7)&&+today.slice(8)>10||t?.ok?.length||k+'-'+pad(lastDay(k))>=today)return null;
-  const c=calc(st,k,today),base=t||c.m,w=weekAvg(st,today),b=base.weekly,r={to,from:{saving:base.saving,weekly:b}};
-  const wk=n=>sum(weeksOf(to),x=>Math.round(n*x.days/7)),room=t?calc(st,to,today).extraBase:c.m.salary-sum(c.m.fixed.filter(f=>!f.end||f.end>=to),f=>due(f,to))-base.saving-wk(b),fits=(saving,weekly)=>room-(saving-base.saving)-(wk(weekly)-wk(b))>=0;
+  const c=calc(st,k,today),base=t||c.m,wa=weekAvg(st,today),whole=isWhole(base),b=whole?base.whole:base.weekly,w=wa&&whole?{...wa,avg:Math.round(wa.avg*lastDay(to)/7)}:wa,r={to,whole,avg:w?.avg||0,from:{saving:base.saving,weekly:b}}; // con el mes entero, weekly y avg son importes al mes
+  const wk=n=>whole?n:sum(weeksOf(to),x=>Math.round(n*x.days/7)),room=t?calc(st,to,today).extraBase:c.m.salary-sum(c.m.fixed.filter(f=>!f.end||f.end>=to),f=>due(f,to))-base.saving-wk(b),fits=(saving,weekly)=>room-(saving-base.saving)-(wk(weekly)-wk(b))>=0;
   const set=(why,saving,weekly)=>fits(saving,weekly)&&(saving!==base.saving||weekly!==b)?{...r,why,saving,weekly}:null;
-  if(w&&w.days>=21&&b&&w.avg>b*1.05)return set('over',base.saving,up5(w.avg))||{...r,why:'tight',avg:w.avg};
-  if(w&&w.days>=21&&b&&w.avg<b*.8){const n=Math.min(b,up5(w.avg*1.1)),p=n<b&&set('under',base.saving+down5((b-n)*sum(weeksOf(to),x=>x.days)/7),n);if(p)return p}
+  if(w&&w.days>=21&&b&&w.avg>b*1.05)return set('over',base.saving,up5(w.avg))||{...r,why:'tight'};
+  if(w&&w.days>=21&&b&&w.avg<b*.8){const n=Math.min(b,up5(w.avg*1.1)),p=n<b&&set('under',base.saving+down5(wk(b)-wk(n)),n);if(p)return p}
   if(c.extraLeft<0&&base.saving>=c.m.saving&&base.saving>0){const p=set('minus',Math.max(down5(base.saving/2),down5(base.saving+c.extraLeft)),b);if(p)return p}
   if(c.extraBase>0&&c.extraLeft>c.extraBase*.5&&base.saving<=c.m.saving&&c.extraLeft>=2000){const p=set('spare',base.saving+down5(c.extraLeft/2),b);if(p)return p}
   return {...r,why:'ok'};
