@@ -247,7 +247,7 @@ function dayGrid(c,w,days){
 }
 function weekCard(){
   const a=toConfirm(st,today()),w=a[0];if(!w)return'';
-  return `<section class="conf"><h2>¿Te sobraron ${eur(w.left)}?</h2><p class="mut">Del ${dShort(w.start)} al ${dShort(w.end)}. Compruébalo con tu banco.${a.length>1?` ${a.length===2?'Queda 1 semana más':`Quedan ${a.length-1} semanas más`}.`:''}</p>
+  return `<section class="conf"><h2>¿Te sobraron ${eur(w.left)}?</h2><p class="mut">${w.days===1?`El ${dShort(w.start)}`:`Del ${dShort(w.start)} al ${dShort(w.end)}`}. Compruébalo con tu banco.${a.length>1?` ${a.length===2?'Queda 1 semana más':`Quedan ${a.length-1} semanas más`}.`:''}</p>
   ${wkEdit?`<form id="wkform"><label for="real">¿Cuánto te sobró de verdad?<input id="real" inputmode="decimal" autocomplete="off" placeholder="0,00"></label><small class="mut">La diferencia se apuntará como gasto de esa semana.</small><p class="bad" id="wkerr" role="alert"></p><div class="row"><button type="button" data-a="wkback">Atrás</button><button class="pri">Ajustar y pasar</button></div></form>`
   :`<div class="btns"><button class="pri" data-a="wkok">Sí, pasar a ahorros</button><button data-a="wkno">No, fue menos</button></div>`}</section>`;
 }
@@ -291,7 +291,7 @@ function movPick(){
   return `<div class="f2 fsel"><label for="fweek">Semana<select id="fweek" class="${fWeek?'on':''}"><option value="">Todas</option>${ws.map((w,i)=>`<option value="${w.start}" ${w.start===fWeek?'selected':''}>${i+1} · del ${+w.start.slice(8)} al ${+w.end.slice(8)}</option>`).join('')}</select></label><label for="fcat">Categoría<select id="fcat" class="${fCat?'on':''}" ${filt==='ingreso'||!cs.length?'disabled':''}><option value="">Todas</option>${cs.map(c=>`<option value="${esc(c)}" ${c===fCat?'selected':''}>${esc(c)}</option>`).join('')}</select></label></div>${fWeek||fCat?'<button class="txt" data-a="nofilt">Quitar semana y categoría</button>':''}`;
 }
 function movList(){
-  const f=q.toLowerCase(),t=today(),a=st.moves.filter(x=>!x.del&&x.date.startsWith(view)&&inFilt(x)&&(!fWeek||weekOf(x.date)===fWeek)&&(!fCat||x.type!=='ingreso'&&catOf(x)===fCat)&&(x.note+' '+(x.cat||'')+' '+TYPES[x.type]).toLowerCase().includes(f)).sort((a,b)=>b.date.localeCompare(a.date)||b.upd-a.upd);
+  const flatTxt=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),f=flatTxt(q.trim()),t=today(),a=st.moves.filter(x=>!x.del&&x.date.startsWith(view)&&inFilt(x)&&(!fWeek||weekOf(x.date)===fWeek)&&(!fCat||x.type!=='ingreso'&&catOf(x)===fCat)&&flatTxt(x.note+' '+(x.cat||'')+' '+TYPES[x.type]).includes(f)).sort((a,b)=>b.date.localeCompare(a.date)||b.upd-a.upd);
   const spent=l=>sum(l,x=>x.type==='ingreso'?0:x.amount),got=l=>sum(l,x=>x.type==='ingreso'?x.amount:0);
   return `<div class="sumr"><div><small>Gastado</small><b class="${spent(a)?'bad':''}">${spent(a)?'−':''}${eur(spent(a))}</b></div><div><small>Ingresado</small><b class="${got(a)?'good':''}">${got(a)?'+':''}${eur(got(a))}</b></div></div>`+
   (weeksOf(view).map((w,i)=>({w,i,l:a.filter(x=>w.start<=x.date&&x.date<=w.end)})).filter(g=>g.l.length).reverse().map(({w,i,l})=>`<section class="dg"><div class="row wh"><h2>${weekName(w,i)}</h2>${spent(l)?`<b class="bad">−${eur(spent(l))}</b>`:''}</div>${[...new Set(l.map(x=>x.date))].map(d=>`<div class="dy"><h3>${cap(dt(d).toLocaleDateString('es-ES',{weekday:'long',day:'numeric'}))}${d===t?' · hoy':''}</h3>${l.filter(x=>x.date===d).map(x=>moveLi(x,true)).join('')}</div>`).join('')}</section>`).join('')||`<p class="mut" style="margin-top:20px">${q||fWeek||fCat||filt!=='todos'?'No hay movimientos con este filtro.':'Aún no hay movimientos este mes.'}</p>`);
@@ -385,7 +385,7 @@ function gra(){
 }
 const aju=()=>`<div class="row top"><h1>Ajustes</h1></div><div class="cols" style="margin-top:0"><section><h2>Aspecto</h2><fieldset class="seg t3" aria-label="Tema">${[['light','Claro'],['dark','Oscuro'],['auto','Automático']].map(([k,v])=>`<label><input type="radio" name="theme" value="${k}" ${theme.choice===k?'checked':''}><span>${v}</span></label>`).join('')}</fieldset><p class="mut"><small>«Automático» usa el tema de tu móvil o PC. Se elige en cada dispositivo.</small></p></section><section><h2>Google Drive</h2>${!drive.ready?'<p>Falta el ID de cliente de Google en el archivo config.js. Hasta entonces, los datos se guardan solo en este dispositivo.</p>':drive.on?`<p>Conectado<span id="synm">${drive.email?' con '+esc(drive.email):''}</span>. Tus datos están en el archivo <strong>orbit-datos.json</strong> de tu Drive.</p><p class="mut" id="synn" role="status"></p><div class="btns"><button data-a="syn">Sincronizar ahora</button><button data-a="goff">Desconectar</button></div>`:'<p>Conéctalo para ver lo mismo en el PC y en el móvil. Orbitra solo podrá ver el archivo que ella misma cree.</p><button class="pri" data-a="glogin">Conectar con Google Drive</button>'}</section><section><h2>Copia de seguridad</h2>${downloads?'<button class="pri" data-a="exp">Descargar copia</button>':''}<label for="imp">Restaurar una copia<input type="file" id="imp" accept=".json,application/json"></label>${pending?`<div class="note"><p>La copia tiene ${Object.keys(pending.months).length} meses y ${pending.moves.filter(x=>!x.del).length} movimientos. Sustituirá todo lo que hay ahora.</p><div class="row"><button data-a="impno">Cancelar</button><button class="pri" data-a="impyes">Sustituir</button></div></div>`:''}</section>
  <section><h2>Consejos</h2><label class="chk"><input type="checkbox" id="tips" ${tipsOn()?'checked':''}><p>Mostrar consejos en los objetivos y en Gráficas</p></label><p class="mut"><small>Son orientativos y no cambian nada de tus datos.</small></p></section>
- <section><h2>Ahorros que ya tenías</h2><form id="ini"><label for="inival">Importe al empezar<input id="inival" inputmode="decimal" value="${esc(plain(st.initial))}" placeholder="0,00"></label><p class="bad" id="err" role="alert"></p><button>Guardar</button></form>
+ <section><h2>Ahorros que ya tenías</h2><p class="mut"><small>Lo que tenías guardado antes de usar Orbitra. Se pone una sola vez: lo que ahorras cada mes se suma solo.</small></p><form id="ini"><label for="inival">Importe al empezar<input id="inival" inputmode="decimal" value="${esc(plain(st.initial))}" placeholder="0,00"></label><p class="bad" id="err" role="alert"></p><button>Guardar</button></form>
  <h2 style="margin-top:16px">Borrar todo</h2><p class="mut">Elimina los meses y movimientos${drive.on?' de este dispositivo y también de tu Drive':' de este dispositivo'}.</p><button data-a="wipe" class="bad">Borrar todos los datos</button><p class="mut" style="margin-top:16px"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no pide contraseñas ni datos de tarjetas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p></section></div>`;
 function render(){
   const old=shown===tab+view+!!st.draft?heroes():null;
@@ -427,7 +427,6 @@ document.addEventListener('click',async e=>{
   else if(a==='glogin')drive.login();
   else if(a==='goff'){drive.off();render();toast('Desconectado. Los datos siguen aquí y en tu Drive')}
   else if(a==='syn'){if(!drive.on){tab='aju';render();scrollTo(0,0)}else if(drive.state==='auth')drive.login();else drive.sync()}
-  else if(a==='wiz')startWizard(null);
   else if(a==='edit')startWizard(view);
   else if(a==='month'){shut();if(!st.draft)startWizard(null);choose(b.dataset.k);scrollTo(0,0)}
   else if(a==='next'){const s=d.step;next();if(st.draft?.step!==s)appear(app.firstElementChild)}
@@ -442,7 +441,7 @@ document.addEventListener('click',async e=>{
   else if(a==='impyes'){st=pending;pending=null;view=null;tab='mes';save();render();toast('Copia restaurada')}
   else if(a==='file'){const f=b.dataset.f,h=cap(mName(view)),t=monthTables(st,view,today());
     try{await downloads.save({filename:`gastos-${view}.${f}`,data:f==='xlsx'?toXlsx(t,h):toPdf(t,h,eur)})}catch(x){if(x?.code!=='declined')toast(x?.code==='host_unavailable'?'Desde aquí no se puede descargar. Prueba en el navegador o en el PC.':'No se ha podido descargar. Inténtalo otra vez.')}}
-  else if(a==='exp'){try{await downloads.save({filename:'orbit-copia-'+today()+'.json',data:JSON.stringify({...st,draft:null},null,1)})}catch(x){toast('No se ha descargado la copia')}}
+  else if(a==='exp'){try{await downloads.save({filename:'orbitra-copia-'+today()+'.json',data:JSON.stringify({...st,draft:null},null,1)})}catch(x){toast('No se ha descargado la copia')}}
 });
 function addFixed(){
   const n=parseMoney($('#amt').value),name=$('#note').value.trim(),bad=m=>{$('#err').textContent=m};
@@ -496,7 +495,8 @@ document.addEventListener('change',async e=>{const t=e.target;
   else if(t.id==='imp'&&t.files[0]){try{const o=JSON.parse(await t.files[0].text());pending=['orbit','growallet'].includes(o.app)?unflat(readRec(JSON.stringify(o))):clean(o);render()}catch(x){toast('Ese archivo no es una copia válida de esta aplicación')}}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&st.draft&&e.target.matches('.wz input:not([type=file])')){e.preventDefault();next()}});
-document.addEventListener('submit',e=>{e.preventDefault();const err=m=>{$('#err').textContent=m};
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='aff')return document.activeElement.blur(); // recoge el teclado y deja ver la respuesta
+  const err=m=>{$('#err').textContent=m};
   if(e.target.id==='add'&&$('[name=kind]:checked').value==='fijo')return addFixed();
   if(e.target.id==='add'){const n=parseMoney($('#amt').value),date=$('#date').value;
     if(!n)return err('Escribe un importe. Ejemplo: 23,50');if(!date)return err('Elige la fecha.');if(!st.months[date.slice(0,7)])return err(`Para apuntar algo en ${mName(date.slice(0,7))}, prepara antes ese mes.`);

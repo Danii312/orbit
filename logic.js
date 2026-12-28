@@ -120,7 +120,7 @@ const daysTo=(a,b)=>Math.round((Date.UTC(+b.slice(0,4),+b.slice(5,7)-1,+b.slice(
 // Cobros cercanos: los mensuales con 3 días de antelación y los demás con 14.
 function upcoming(st,today){
   const c=today.slice(0,7),k=Object.keys(st.months).sort().filter(k=>k<=c).at(-1);if(!k)return[];
-  return st.months[k].fixed.map(f=>({f,on:renewal(f,today)})).filter(r=>r.on&&daysTo(today,r.on)<=(r.f.year?14:3)&&!(r.on.slice(0,7)!==k&&st.months[r.on.slice(0,7)]&&!st.months[r.on.slice(0,7)].fixed.some(x=>x.id===r.f.id))).map(r=>({...r,days:daysTo(today,r.on)})).sort((a,b)=>a.days-b.days);
+  return st.months[k].fixed.map(f=>({f,on:renewal(f,today)})).filter(r=>r.on&&daysTo(today,r.on)<=(r.f.year?14:3)&&!(r.f.paid&&r.on.slice(0,7)===k)&&!(r.on.slice(0,7)!==k&&st.months[r.on.slice(0,7)]&&!st.months[r.on.slice(0,7)].fixed.some(x=>x.id===r.f.id))).map(r=>({...r,days:daysTo(today,r.on)})).sort((a,b)=>a.days-b.days);
 }
 // Enlace para crear en Google Calendar un aviso que se repite, dos días antes de cada cobro a las 10:00.
 function calLink(f,today,price){
@@ -148,7 +148,7 @@ function summary(st,k,today){
 }
 // Devuelve {why, saving, weekly} o {why} si no hay nada que cambiar; null si ya no toca proponer.
 function propose(st,k,today){
-  const to=addMonth(k,1),t=st.months[to];if(to<today.slice(0,7)||t?.ok?.length||k+'-'+pad(lastDay(k))>=today)return null;
+  const to=addMonth(k,1),t=st.months[to];if(to<today.slice(0,7)||t&&to===today.slice(0,7)&&+today.slice(8)>10||t?.ok?.length||k+'-'+pad(lastDay(k))>=today)return null;
   const c=calc(st,k,today),base=t||c.m,w=weekAvg(st,today),b=base.weekly,r={to,from:{saving:base.saving,weekly:b}};
   const wk=n=>sum(weeksOf(to),x=>Math.round(n*x.days/7)),room=t?calc(st,to,today).extraBase:c.m.salary-sum(c.m.fixed.filter(f=>!f.end||f.end>=to),f=>due(f,to))-base.saving-wk(b),fits=(saving,weekly)=>room-(saving-base.saving)-(wk(weekly)-wk(b))>=0;
   const set=(why,saving,weekly)=>fits(saving,weekly)&&(saving!==base.saving||weekly!==b)?{...r,why,saving,weekly}:null;
