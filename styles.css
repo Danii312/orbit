@@ -94,3 +94,15 @@ section.more,div.more,.ch,.cmp,.pots{margin-top:14px}.dg{margin-top:12px}.cols{g
 /* Historial: una tarjeta por semana y, dentro, los días. */
 #q{margin-bottom:10px}.fsel select{font-size:15px;text-overflow:ellipsis;padding-inline:10px}.fsel .on{border:2px solid var(--acc);font-weight:600}.fsel select:disabled{opacity:.5}
 .dg{padding:14px 16px 6px;margin-top:14px}.wh{padding-bottom:12px;border-bottom:1px solid var(--line)}.dy{padding:12px 0 6px}.dy+.dy{border-top:1px solid var(--line)}.dy h3{margin:0;font-size:14px;font-weight:700;color:var(--acc)}.dy .mv{border-top:0;padding:8px 0}
+/* Gastos fijos: casilla para marcar y, al lado, el gasto para cambiarlo. */
+.fxr{padding:0;gap:4px}.fxr>.mv{border:0;flex:1;padding:12px 0;white-space:normal}.ckl{display:grid;place-items:center;width:36px;min-height:44px;flex:none;margin-left:-7px;cursor:pointer}.ckl input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--acc)}
+.now{font-size:14px;padding:6px 12px}
+/* ¿Me lo puedo permitir? y resumen del mes. */
+.ver{border-left:4px solid var(--y);background:var(--soft);border-radius:0 12px 12px 0;padding:12px 14px}.ver strong{font-size:18px;color:var(--ink)}.ver p{color:var(--ink);font-size:15px}.ver.good{border-color:var(--good)}.ver.bad{border-color:var(--bad)}#afr,.sumd{display:grid;gap:12px}#afr .blk,.sumd .blk{margin-top:0}.sumd .hero .big{font-size:clamp(40px,11vw,54px)}.sumd .ct{border-color:color-mix(in srgb,var(--mut) 28%,transparent)}.grp+.mut{padding-bottom:8px}
+/* Efectos discretos. Se desactivan solos con «reducir movimiento». */
+.seg input{z-index:1}button,.seg span,summary,select{transition:transform .12s ease,background-color .18s ease,color .18s ease,box-shadow .18s ease,filter .18s ease}
+button:active:not(.cols2 button):not(.mv),.seg input:active+span{transform:scale(.965)}.mv:active{opacity:.6}
+@media(hover:hover){button:hover:not(.cols2 button):not(.mv):not(nav button){filter:brightness(.96)}[data-theme=dark] button:hover:not(.cols2 button):not(.mv):not(nav button){filter:brightness(1.12)}.mv:hover p{color:var(--acc)}}
+summary::after{transition:transform .2s ease}
+dialog[open]{animation:rise .22s cubic-bezier(.2,.7,.3,1)}dialog[open]::backdrop{animation:fade .2s ease}#toast:not([hidden]){animation:rise .22s cubic-bezier(.2,.7,.3,1)}@keyframes rise{from{opacity:0;transform:translateY(18px)}}@keyframes fade{from{opacity:0}}
+.star{position:fixed;z-index:20;width:12px;height:12px;pointer-events:none;background:var(--y);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
