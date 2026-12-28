@@ -1,17 +1,17 @@
 // ---- Exportar un mes a Excel o PDF, sin librerías externas. ----
-const TIPO={semana:'Semana',extra:'Extra',ahorro:'Gasto de ahorros',ingreso:'Ingreso'};
+const TIPO={semana:'Dinero semanal',extra:'Extra',ahorro:'Gasto de ahorros',ingreso:'Ingreso'};
 // Celdas: texto, {m:céntimos,f:fórmula} o {d:'AAAA-MM-DD'}. Una fila con total:true va en negrita.
 function monthTables(st,k,today){
   const c=calc(st,k,today),R=(cells,total)=>({cells,total}),pot=id=>st.pots.find(p=>p.id===id)?.name,pend=sum(c.weeks,w=>w.closed&&!w.ok?w.left:0);
   const S=n=>r=>`SUM(B${r-n}:B${r-1})`;
-  const sav=[['Ahorro fijo',c.m.saving],['Sobrante de semanas confirmado',c.fromWeeks],['Sobrante del fondo de extras',c.ended?c.extraLeft:0],['Ingresos directos a ahorros',c.direct],['Gastado de ahorros',0-c.out]];
+  const sav=[['Ahorro fijo',c.kept],['Sobrante de semanas confirmado',c.fromWeeks],['Sobrante del fondo de extras',c.ended?c.extraLeft:0],['Ingresos directos a ahorros',c.direct],['Gastado de ahorros',0-c.out]];
   const note=[];if(!c.ended)note.push('El mes no ha terminado: el sobrante del fondo de extras se sumará al acabar.');if(pend)note.push('Hay sobrantes de semanas sin confirmar que aún no cuentan como ahorro.');
   return [
    {sheet:'Resumen',title:'Reparto de la nómina',w:[.72,.28],head:['Concepto','Importe'],rows:[...[['Nómina',c.m.salary],['Ingresos al fondo de extras',c.income],['Gastos fijos',0-c.fixed],['Ahorro fijo',0-c.m.saving],['Dinero para las semanas',0-c.weekSum]].map(([a,m])=>R([a,{m}])),R(['Fondo de extras disponible',{m:c.extraBase,f:S(5)}],true),R(['Gastado del fondo de extras',{m:0-c.extraSpent}]),R(['Exceso de semanas cubierto con extras',{m:0-c.over}]),R(['Fondo de extras restante',{m:c.extraLeft,f:S(3)}],true)]},
    {sheet:'Resumen',title:'Ahorro del mes',w:[.72,.28],head:['Origen','Importe'],rows:[...sav.map(([a,m])=>R([a,{m}])),R(['Ahorrado este mes',{m:c.saved,f:S(5)}],true)],note:note.join(' ')},
-   {sheet:'Gastos fijos',title:'Gastos fijos',w:[.52,.24,.24],head:['Concepto','Importe','Estado'],rows:[...c.m.fixed.map(f=>R([f.name,{m:f.amount},f.paid?'Pagado':'Pendiente'])),R(['Total',{m:c.fixed,f:c.m.fixed.length?S(c.m.fixed.length):null},''],true)]},
+   {sheet:'Gastos fijos',title:'Gastos fijos',w:[.34,.17,.17,.32],head:['Concepto','Importe','Estado','Tipo'],rows:[...c.m.fixed.map(f=>R([f.name,{m:f.amount},f.paid?'Pagado':f.year?'Apartado':'Pendiente',f.end?`A plazos, hasta ${f.end.slice(5)}/${f.end.slice(0,4)}`:(f.sub?'Suscripción ':'Gasto fijo ')+(f.year?'anual':'mensual')])),R(['Total',{m:c.fixed,f:c.m.fixed.length?S(c.m.fixed.length):null},'',''],true)]},
    {sheet:'Semanas',title:'Semanas',w:[.13,.13,.17,.17,.17,.23],head:['Desde','Hasta','Presupuesto','Gastado','Resultado','Estado'],rows:[...c.weeks.map(w=>R([{d:w.start},{d:w.end},{m:w.budget},{m:w.spent},{m:w.left,f:r=>`C${r}-D${r}`},w.left<0?'Cubierto con extras':!w.closed?w.now?'En curso':'Sin empezar':w.ok?'Pasado a ahorros':'Sin confirmar'])),R(['Total','',...['C','D','E'].map((x,i)=>({m:[c.weekSum,sum(c.weeks,w=>w.spent),sum(c.weeks,w=>w.left)][i],f:r=>`SUM(${x}${r-c.weeks.length}:${x}${r-1})`})),''],true)]},
-   {sheet:'Movimientos',title:'Movimientos',w:[.13,.41,.26,.2],head:['Fecha','Concepto','Tipo','Importe'],rows:[...c.mv].sort((a,b)=>a.date.localeCompare(b.date)||a.upd-b.upd).map(x=>R([{d:x.date},x.note||TIPO[x.type],TIPO[x.type]+(x.type==='ingreso'?x.to==='ahorro'?' a ahorros':' a extras':pot(x.pot)?': '+pot(x.pot):''),{m:x.type==='ingreso'?x.amount:-x.amount}])),note:c.mv.length?'':'No hay movimientos este mes.'}
+   {sheet:'Movimientos',title:'Movimientos',w:[.13,.31,.17,.22,.17],head:['Fecha','Concepto','Categoría','Tipo','Importe'],rows:[...c.mv].sort((a,b)=>a.date.localeCompare(b.date)||a.upd-b.upd).map(x=>R([{d:x.date},x.note||TIPO[x.type],x.cat||'',TIPO[x.type]+(x.type==='ingreso'?x.to==='ahorro'?' a ahorros':' a extras':pot(x.pot)?': '+pot(x.pot):''),{m:x.type==='ingreso'?x.amount:-x.amount}])),note:c.mv.length?'':'No hay movimientos este mes.'}
   ];
 }
 function zip(files){ // ZIP sin compresión

@@ -4,11 +4,17 @@ function flat(st) {
   const o = { initial: st.initial };
   for (const [k, m] of Object.entries(st.months)) {
     o['m/' + k] = { salary: m.salary, saving: m.saving, weekly: m.weekly };
-    for (const f of m.fixed) o[`f/${k}/${f.id}`] = { name: f.name, amount: f.amount, paid: !!f.paid };
+    for (const f of m.fixed) {
+      o[`f/${k}/${f.id}`] = { name: f.name, amount: f.amount, paid: !!f.paid };
+      const e = fixedExtra(f); if (Object.keys(e).length) o[`e/${k}/${f.id}`] = e;
+      if (f.year) o[`y/${k}/${f.id}`] = f.year; // total anual, aparte para que una versión antigua de la app no lo borre
+    }
     for (const d of m.ok || []) o[`ok/${k}/${d}`] = 1;
   }
   for (const x of st.moves) if (!x.del) o['x/' + x.id] = { date: x.date, type: x.type, amount: x.amount, note: x.note, ...(x.to ? { to: x.to } : {}), ...(x.pot ? { pot: x.pot } : {}), at: x.upd };
+  for (const x of st.moves) if (!x.del && x.cat) o['c/' + x.id] = x.cat; // categoría y fecha del objetivo, aparte por el mismo motivo
   for (const p of st.pots) o['p/' + p.id] = { name: p.name, why: p.why, amount: p.amount, goal: p.goal };
+  for (const p of st.pots) if (p.by) o['d/' + p.id] = p.by;
   return o;
 }
 // Anota en rec lo que ha cambiado en st. Devuelve true si había cambios.
@@ -36,11 +42,11 @@ function readRec(text) {
   if (!o || !['orbit', 'growallet'].includes(o.app) || typeof o.rec !== 'object' || !o.rec) throw Error('formato');
   if (o.v !== 2) throw Error('version');
   const ok = {
-    initial: v => amt(v), m: v => amt(v.salary) && amt(v.saving) && amt(v.weekly), f: v => s(v.name) && amt(v.amount), ok: v => v === 1,
+    initial: v => amt(v), m: v => amt(v.salary) && amt(v.saving) && amt(v.weekly), f: v => s(v.name) && amt(v.amount), y: v => amt(v) && v > 0, e: v => !!v && (!v.date || /^\d{4}-\d\d-\d\d$/.test(v.date)) && (!v.end || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.end)), c: v => s(v) && !!v, d: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v), ok: v => v === 1,
     x: v => /^\d{4}-\d\d-\d\d$/.test(v.date) && ['semana', 'extra', 'ahorro', 'ingreso'].includes(v.type) && amt(v.amount) && s(v.note), p: v => s(v.name) && s(v.why) && amt(v.amount) && amt(v.goal)
   };
   for (const [k, r] of Object.entries(o.rec)) {
-    if (!/^(initial|m\/\d{4}-(0[1-9]|1[0-2])|(f|ok)\/\d{4}-(0[1-9]|1[0-2])\/.+|[xp]\/.+)$/.test(k)) continue;
+    if (!/^(initial|m\/\d{4}-(0[1-9]|1[0-2])|(f|y|e|ok)\/\d{4}-(0[1-9]|1[0-2])\/.+|[xpcd]\/.+)$/.test(k)) continue;
     if (!r || !Number.isSafeInteger(r.t) || (!r.d && !ok[k.split('/')[0]](r.v))) throw Error('dato');
     out[k] = r.d ? { t: r.t, d: 1 } : { t: r.t, v: r.v };
   }
@@ -51,10 +57,10 @@ function unflat(rec) {
   for (const k of live) { if (k === 'initial') st.initial = rec[k].v; if (k.startsWith('m/')) st.months[k.slice(2)] = { ...rec[k].v, upd: 0, ok: [], fixed: [] }; }
   for (const k of live) {
     const v = rec[k].v, mo = st.months[k.split('/')[1]];
-    if (k.startsWith('f/') && mo) mo.fixed.push({ id: k.slice(10), ...v });
+    if (k.startsWith('f/') && mo) mo.fixed.push({ id: k.slice(10), ...v, ...(rec['e/' + k.slice(2)]?.v || {}), ...(rec['y/' + k.slice(2)]?.v ? { year: rec['y/' + k.slice(2)].v } : {}) });
     if (k.startsWith('ok/') && mo) mo.ok.push(k.slice(11));
-    if (k.startsWith('x/')) { const { at, ...x } = v; st.moves.push({ id: k.slice(2), ...x, upd: +at || 0, del: false }); }
-    if (k.startsWith('p/')) st.pots.push({ id: k.slice(2), ...v, upd: 0 });
+    if (k.startsWith('x/')) { const { at, ...x } = v; st.moves.push({ id: k.slice(2), ...x, ...(rec['c/' + k.slice(2)]?.v ? { cat: rec['c/' + k.slice(2)].v } : {}), upd: +at || 0, del: false }); }
+    if (k.startsWith('p/')) st.pots.push({ id: k.slice(2), ...v, ...(rec['d/' + k.slice(2)]?.v ? { by: rec['d/' + k.slice(2)].v } : {}), upd: 0 });
   }
   st.moves.sort((a, b) => a.upd - b.upd);
   return st;

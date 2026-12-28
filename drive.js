@@ -23,7 +23,7 @@ function createDrive(h) {
     history.replaceState(null, '', here);
     const good = S.state && p.get('state') === S.state; keep({ state: null });
     if (!good) return 'No se ha podido comprobar la respuesta de Google. Inténtalo otra vez.';
-    if (p.has('error')) { keep({ needAuth: true }); return S.silent ? '' : p.get('error') === 'access_denied' ? 'No has dado permiso a Orbit.' : 'Google ha respondido con un error: ' + p.get('error'); }
+    if (p.has('error')) { keep({ needAuth: true }); return S.silent ? '' : p.get('error') === 'access_denied' ? 'No has dado permiso a Orbitra.' : 'Google ha respondido con un error: ' + p.get('error'); }
     if (!(p.get('scope') || '').includes('drive.file')) { keep({ needAuth: true }); return 'Falta marcar el permiso de Drive en la pantalla de Google.'; }
     tok = { v: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') || 3600) * 1000 - 60000 };
     sessionStorage.setItem('orbit-token', JSON.stringify(tok));
