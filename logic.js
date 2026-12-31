@@ -240,7 +240,7 @@ function rescue(st,today){
   const short=-c.extraLeft,ahead=c.weeks.filter(w=>w.end>=today&&w.left>0),room=sum(ahead,w=>w.left),free=Math.max(0,Math.min(unassigned(st,today),totalSaved(st,today)));
   const subs=c.m.fixed.filter(f=>f.sub),flex=Object.entries(byCat(st,k,31)).filter(([n])=>!NEEDED.includes(n)&&n!=='Sin categoría').sort((a,b)=>b[1]-a[1])[0];
   // El ahorro fijo ya cuenta dentro del total: lo que falte de verdad es lo que no cubren ni las semanas ni los ahorros.
-  return {short,passed:c.passed,room,share:room?short/room:null,weeks:ahead.length,saving:Math.min(c.m.saving,short),free,hole:Math.max(0,short-room-Math.max(0,totalSaved(st,today))),subs:{n:subs.length,sum:sum(subs,f=>f.amount)},flex:flex?{name:flex[0],sum:flex[1]}:null,later:c.m.fixed.filter(f=>!f.paid&&!f.year&&due(f,k)&&f.amount>0).sort((a,b)=>b.amount-a.amount)[0]||null};
+  return {short,room,share:room?short/room:null,weeks:ahead.length,saving:Math.min(c.m.saving,short),free,hole:Math.max(0,short-room-Math.max(0,totalSaved(st,today))),subs:{n:subs.length,sum:sum(subs,f=>f.amount)},flex:flex?{name:flex[0],sum:flex[1]}:null,later:c.m.fixed.filter(f=>!f.paid&&!f.year&&due(f,k)&&f.amount>0).sort((a,b)=>b.amount-a.amount)[0]||null};
 }
 // ---- Resumen de un mes y propuesta de reparto para el siguiente. ----
 const up5=n=>Math.ceil(n/500)*500,down5=n=>Math.floor(n/500)*500; // múltiplos de 5 €

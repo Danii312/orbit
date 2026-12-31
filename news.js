@@ -8,7 +8,7 @@ const NEWS=[
     'Ahorros con objetivos, y lo que te sobra pasa a ellos cuando lo confirmas.',
     '«¿Me lo puedo permitir?»: te dice cómo te afecta una compra y qué opciones tienes. Decides tú.',
     'Historial con buscador y filtros, gráficas por semanas y por meses, y resumen al acabar cada mes.',
-    'Si un mes te falta dinero, puedes descontarlo de los extras del mes siguiente o de tus ahorros.',
+    'Si un mes te falta dinero, puedes descontarlo de los extras del mes siguiente o de tus ahorros. Lo verás como un movimiento en los dos meses.',
     'Si cobras antes de que empiece el mes, puedes prepararlo ya, o usar lo que te queda del mes anterior.',
     'Campanita con todos tus avisos y las novedades de cada versión.',
     'Google Drive, si quieres, para ver lo mismo en el móvil y en el ordenador.',
@@ -19,7 +19,8 @@ const NEWS=[
    mejor:['Cada tipo de dinero tiene su color: amarillo para el día a día, violeta para extras y verde para ahorros.',
     'Al borrar datos eliges qué, con confirmación y opción de deshacer.',
     'Textos y botones mejor ajustados en móviles pequeños.'],
-   fix:['Si repetías la conexión con el banco, los datos antiguos guardados en Drive podían sustituir a los nuevos.',
+   fix:['Al descontar lo que falta de los extras del mes siguiente, Orbitra seguía diciendo que faltaba dinero. Ahora sale como resuelto.',
+    'Si repetías la conexión con el banco, los datos antiguos guardados en Drive podían sustituir a los nuevos.',
     'El botón «Ya está enlazado» podía parecer que no hacía nada. Ahora te dice qué falta.',
     'Más seguridad: ni un archivo de copia manipulado ni otra web pueden colar contenido en Orbitra.']}
 ];
