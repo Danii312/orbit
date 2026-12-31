@@ -390,9 +390,9 @@ function connectSheet(){
   D.innerHTML=`<form id="bkform" class="bkw" data-s="${s}"><div class="row"><h2 id="shh">${me&&s?`Conectar ${esc(me)}`:'Conectar mi banco'}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${B.on?'':`<div class="steps" role="img" aria-label="Paso ${s+1} de 4">${[0,1,2,3].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div>`}${P[s]()}<p id="err" role="status"></p>${s&&!B.on?'<button type="button" class="txt" data-a="bkback">Paso anterior</button>':''}</form>`;
   bkAll=false;drawBanks();D.showModal();D.querySelector('.x').focus({preventScroll:true});if(s===3&&!B.banks)BANK.bkbanks();
 }
-// Los más usados en cuadrícula; al buscar o pedirlos, todos.
+// Los más usados en cuadrícula, por orden alfabético para no destacar ninguno; al buscar o pedirlos, todos.
 let bkAll=false;
-function drawBanks(){const D=$('#bks');if(!D)return;const q=fold($('#bkq').value.trim()),B=bank.S,on=bkStep()===3,rank=n=>{const i=TOPBANKS.findIndex(b=>bankKey(b[0])===bankKey(n));return i<0?99:i},all=(on?B.banks.map(b=>b.n):BANKS).slice().sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'es')),hit=all.filter(n=>fold(n).includes(q)),l=q||bkAll?hit:hit.filter(n=>rank(n)<12);const show=l.length?l:hit;
+function drawBanks(){const D=$('#bks');if(!D)return;const q=fold($('#bkq').value.trim()),B=bank.S,on=bkStep()===3,rank=n=>{const i=TOPBANKS.findIndex(b=>bankKey(b[0])===bankKey(n));return i<0?99:i},all=(on?B.banks.map(b=>b.n):BANKS).slice().sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'es')),hit=all.filter(n=>fold(n).includes(q)),l=q||bkAll?hit:hit.filter(n=>rank(n)<12);const show=(l.length?l:hit).sort((a,b)=>a.localeCompare(b,'es'));
   D.innerHTML=show.map(n=>`<button type="button" data-a="${on?'bkgo':'bkpick'}" data-b="${esc(n)}">${bkLogo(n)}<span>${esc(n)}</span></button>`).join('')+(show.length<hit.length?`<button type="button" class="all" data-a="bkall2">Ver los ${hit.length} bancos</button>`:'')||'<p class="mut all"><small>No está en la lista. Puedes seguir usando Orbitra sin conectar el banco.</small></p>'}
 async function bankUrl(){const r=await bank.call('estado');if(await bankReady(r))return;bank.keep({step:r.listo?3:2,wait:r.listo?1:0});linkBank();connectSheet()}
 async function bankSubmit(s){
