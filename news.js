@@ -1,6 +1,9 @@
 // ---- Novedades: qué cambia en cada versión, de la más nueva a la más antigua. ----
 // En cada actualización se añade una entrada arriba. nuevo: funciones; mejor: mejoras; fix: errores corregidos.
 const NEWS=[
+  {v:'2.18',d:'2026-12-31',
+   nuevo:['En el ordenador, un botón rellena por ti el formulario de Enable Banking al conectar tu banco.'],
+   mejor:['Si usas Google Drive, Orbitra te dice con qué correo registrarte y te lo deja listo para copiar.']},
   {v:'2.17',d:'2026-12-31',
    nuevo:['Conectar el banco ya no pide copiar ningún código: eliges tu banco, te registras en Enable Banking, eliges un archivo y das permiso.'],
    mejor:['Al terminar en tu banco vuelves directamente a Orbitra.','Si algo falla al conectar, Orbitra te dice qué falta y dónde.']},
