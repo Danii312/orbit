@@ -365,7 +365,7 @@ const BANK={
   bkhand(){bank.keep({man:1,sub:0});connectSheet()},
   async bkmailgo(){await bkTry(async()=>{await bank.mail(bank.S.email);bkSay('Enlace enviado. Usa el del último correo.')})},
   async bkpaste(){let t='';try{t=await navigator.clipboard.readText()}catch(e){bkSay('El navegador no deja pegar con el botón. Pégalo en el recuadro.');return $('#bklink').focus()}$('#bklink').value=t.trim();bankSubmit(1)},
-  async bkdone(){await bkTry(async()=>{try{await bank.enrolled()}catch(e){throw e.message==='activar'?Error('Tu banco todavía no está enlazado. Termina ese paso y vuelve a pulsar aquí.'):e}await bankNext()})},
+  bkdone(){return bkLinked()},
   bknext(){bank.keep({sub:(bank.S.sub||0)+1});connectSheet()},
   bkback(){const s=bkStep(),u=bank.S.sub||0;if(s===1&&bank.S.pend)bank.keep({pend:null,sub:1});bank.keep(s===1&&u?{sub:u-1}:s===1&&bank.S.man?{man:0}:{step:Math.max(0,s-1)});connectSheet()},
   async bkbanks(){await bkTry(async()=>{await bankLoad();connectSheet()})},
@@ -376,7 +376,18 @@ const calSet=()=>drive.cal?`<p id="calst">${calState()}</p><button data-a="calof
 const bankSet=()=>bank.on?`<p>Conectado a ${esc(bank.name||'tu banco')}${bank.until?` hasta el ${dLong(bank.until.slice(0,10))}`:''}.</p><p class="mut"><small>Orbitra solo puede leer. No puede mover dinero ni ve tu contraseña.</small></p><div class="btns"><button data-a="bkset">Renovar permiso</button><button data-a="bkshare">Copiar código para otro dispositivo</button><button data-a="bkoff">Desconectar</button></div>`:`<p>Mira tu saldo y revisa los movimientos nuevos sin copiarlos a mano.</p><p class="mut"><small>Orbitra solo podrá leer. No podrá mover dinero ni verá tu contraseña.</small></p><button class="pri" data-a="bkset">Conectar mi banco</button>`;
 const bkTell=m=>$('#sheet').open?bkSay(m):toast(m);
 const bkSay=m=>{const e=$('#err');if(e){e.textContent=m;e.className='note'}};
-async function bkTry(f){const D=$('#sheet'),bs=[...D.querySelectorAll('button:not(.x)')];bs.forEach(b=>b.disabled=true);bkSay('Un momento…');try{await f()}catch(e){const n=$('#err');if(n){n.className='bad';n.innerHTML=bankErr(e.message);n.scrollIntoView({block:'nearest'})}}bs.forEach(b=>b.disabled=false)}
+// ¿Está ya enlazado el banco? Se mira al pulsar el botón y también al volver a Orbitra.
+let bkLook=false;
+async function bkLinked(auto){
+  if(bkLook)return;bkLook=true;
+  try{await bkTry(async()=>{
+    if(bank.S.pend)try{await bank.enrolled()}catch(e){if(e.message!=='activar')throw e;const d=$('#bkform .mdet');if(d&&!auto)d.open=true;
+      throw Error(auto?'Tu banco todavía no está enlazado. Si ya has terminado, espera un momento y pulsa «Ya está enlazado».':'Enable Banking dice que tu banco todavía no está enlazado. Termina ese paso en su web y vuelve a pulsar «Ya está enlazado».')}
+    await bankNext();
+  })}finally{bkLook=false}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#bkform [data-a=bkdone]')&&bank.S.pend)bkLinked(true)});
+async function bkTry(f){const D=$('#sheet'),bs=[...D.querySelectorAll('button:not(.x)')];bs.forEach(b=>b.disabled=true);bkSay('Un momento…');$('#err')?.scrollIntoView({block:'nearest'});try{await f()}catch(e){const n=$('#err');if(n){n.className='bad';n.innerHTML=bankErr(e.message);n.scrollIntoView({block:'nearest'})}}bs.forEach(b=>b.disabled=false)}
 // Conectar: elegir el banco, darse de alta en Enable Banking y dar permiso.
 // Cada paso sigue solo en cuanto tiene lo que necesita.
 const EB='https://enablebanking.com/';
@@ -401,11 +412,11 @@ function connectSheet(){
    ()=>(man?hand:[
     ()=>`<h3>Crea tu acceso</h3><p>Enable Banking es la empresa que lee tu banco por ti. Es gratis para tus propias cuentas.</p><label for="bkmail">Tu correo<input id="bkmail" type="email" autocomplete="email" value="${esc(B.email||em)}"></label><button class="pri">Mandarme el enlace</button><p class="mut"><small>Si no tienes cuenta en Enable Banking, se crea con este correo y aceptas sus <a href="${EB}terms" target="_blank" rel="noopener">condiciones</a>.</small></p>${byHand}`,
     ()=>`<h3>Pega el enlace del correo</h3><p>Enable Banking te ha escrito a <b>${esc(B.email||'')}</b>. <b>No abras el enlace, cópialo:</b> en el móvil, mantenlo pulsado; en el ordenador, usa el botón derecho.</p><button type="button" class="pri" data-a="bkpaste">Pegar el enlace</button><label for="bklink">O pégalo aquí<input id="bklink" autocomplete="off"></label><button>Continuar</button><details class="mdet"><summary>Ya lo he abierto</summary><p>Saldrá una página que no carga. Es normal: copia su dirección y pégala aquí.</p></details><p class="mut"><small>Orbitra lo usa una sola vez, para crear tu aplicación de solo lectura. No guarda el acceso a tu cuenta. No pegues ese enlace en ningún otro sitio.</small></p><button type="button" class="txt" data-a="bkmailgo">Mandarme otro enlace</button>${byHand}`,
-    ()=>`<h3>Enlaza tu banco</h3>${B.pend?.url?`<p>Da permiso en ${me?`<b>${esc(me)}</b>`:'tu banco'}. Cuando termines, vuelve a Orbitra.</p><a class="btn pri" href="${esc(B.pend.url)}" target="_blank" rel="noopener">Abrir mi banco</a>`:linkHand}<button type="button" ${B.pend?.url?'':'class="pri" '}data-a="bkdone">Ya está enlazado</button>${B.pend?.url?`<details class="mdet"><summary>No ha funcionado</summary>${linkHand}</details>`:''}`
+    ()=>`<h3>Enlaza tu banco</h3>${B.pend?.url?`<p>Da permiso en ${me?`<b>${esc(me)}</b>`:'tu banco'}. Cuando termines, vuelve a Orbitra.</p><a class="btn pri" href="${esc(B.pend.url)}" target="_blank" rel="noopener">Abrir mi banco</a>`:linkHand}<button type="button" ${B.pend?.url?'':'class="pri" '}data-a="bkdone">Ya está enlazado</button><p id="err" role="status"></p>${B.pend?.url?`<details class="mdet"><summary>No ha funcionado</summary>${linkHand}</details>`:''}`
    ])[u](),
    ()=>!B.banks?`<p>Buscando tu banco…</p><button type="button" data-a="bkbanks">Volver a intentarlo</button>`:`${live&&!B.other?`<div class="bme">${bkLogo(live.n)}<strong>${esc(live.n)}</strong></div><p>${B.on?'Renueva el permiso':'Ya solo falta tu permiso'}. Se abrirá la página de tu banco y volverás a Orbitra.</p><button type="button" class="pri" data-a="bkgo" data-b="${esc(live.n)}">${B.on?'Renovar el permiso':'Abrir mi banco'}</button><button type="button" class="txt" data-a="bkother">Es otro banco</button>`:`<p>${me&&!live?`${esc(me)} no aparece ahora mismo con ese nombre. Elige tu banco en la lista.`:'Elige tu banco.'}</p>${pick}`}${B.on?'':`<p class="mut"><small>${drive.on?'Si tu banco va mejor en el móvil, abre allí Orbitra y entra en Ajustes, Banco. Podrás seguir desde este punto.':'¿Prefieres seguir en el móvil? Copia el código y pégalo allí.'}</small></p>${drive.on?'':'<button type="button" data-a="bkshare">Copiar código para el móvil</button>'}`}`];
   if(D.open)shut();
-  D.innerHTML=`<form id="bkform" class="bkw" data-s="${s}"><div class="row"><h2 id="shh">${B.on?'Renovar el permiso':me&&s?`Conectar ${esc(me)}`:'Conectar mi banco'}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${B.on?'':`<div class="steps" role="img" aria-label="Paso ${at+1} de ${last+1}">${Array.from({length:last+1},(_,i)=>`<i class="${i<=at?'on':''}"></i>`).join('')}</div>`}${P[s]()}${s===1&&man&&u===3?'':'<p id="err" role="status"></p>'}${s&&!B.on?'<button type="button" class="txt" data-a="bkback">Paso anterior</button>':''}</form>`;
+  D.innerHTML=`<form id="bkform" class="bkw" data-s="${s}"><div class="row"><h2 id="shh">${B.on?'Renovar el permiso':me&&s?`Conectar ${esc(me)}`:'Conectar mi banco'}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${B.on?'':`<div class="steps" role="img" aria-label="Paso ${at+1} de ${last+1}">${Array.from({length:last+1},(_,i)=>`<i class="${i<=at?'on':''}"></i>`).join('')}</div>`}${P[s]()}${s===1&&u===(man?3:2)?'':'<p id="err" role="status"></p>'}${s&&!B.on?'<button type="button" class="txt" data-a="bkback">Paso anterior</button>':''}</form>`;
   bkAll=false;bkFile=null;drawBanks();D.showModal();D.querySelector('.x').focus({preventScroll:true});if(s===2&&!B.banks)BANK.bkbanks();
 }
 // Los más usados en cuadrícula, por orden alfabético para no destacar ninguno; al buscar o pedirlos, todos.
@@ -429,10 +440,10 @@ async function bankSubmit(s){
     await bankNext();
   });
 }
-// La aplicación ya está lista: se abre el banco para dar permiso.
+// La aplicación ya está lista: se pasa a la pantalla que abre el banco. No se abre solo, porque algunos móviles lo bloquean si no se pulsa un botón.
 async function bankNext(){
   bank.keep({step:2,banks:null});linkBank();try{await bankLoad()}catch(e){return connectSheet()}
-  const b=bkLive(bank.S.want);if(b)return bankGo(b);connectSheet();
+  connectSheet();
 }
 async function bankLoad(){const l=await bank.banks();bank.keep({banks:l.sort((a,b)=>a.n.localeCompare(b.n,'es'))})}
 async function bankGo(b){try{location.assign(await bank.ask(b))}catch(e){if(+$('#bkform')?.dataset.s!==2)connectSheet();throw e}}
