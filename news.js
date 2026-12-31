@@ -1,11 +1,8 @@
 // ---- Novedades: qué cambia en cada versión, de la más nueva a la más antigua. ----
 // En cada actualización se añade una entrada arriba. nuevo: funciones; mejor: mejoras; fix: errores corregidos.
 const NEWS=[
-  {v:'2.17',d:'2026-12-31',
-   nuevo:['Eliges tu banco en una lista con todos los disponibles y Orbitra te lleva paso a paso.'],
-   mejor:['Conectar el banco pide mucho menos: el código, la dirección y el ID se pasan solos.','Si usas Google Drive, tus otros dispositivos se conectan al banco sin hacer nada.']},
   {v:'2.16',d:'2026-12-31',
-   nuevo:['Campanita con todos tus avisos y las novedades de cada versión.','Conexión con tu banco, solo para leer: ves el saldo y dices de dónde sale cada movimiento nuevo.','Avisos automáticos en Google Calendar dos días antes de cada pago con fecha.','Pantalla de bienvenida para conectar Drive, Calendar y el banco si quieres.'],
+   nuevo:['Campanita con todos tus avisos y las novedades de cada versión.','Conexión con tu banco, solo para leer: ves el saldo y dices de dónde sale cada movimiento nuevo.','Lista de bancos para elegir el tuyo, con una guía que hace sola todo lo posible.','Si usas Google Drive, tus otros dispositivos se conectan al banco sin hacer nada.','Avisos automáticos en Google Calendar dos días antes de cada pago con fecha.','Pantalla de bienvenida para conectar Drive, Calendar y el banco si quieres.'],
    mejor:['Tema claro más suave para la vista, sin blanco puro.','Inicio más limpio: todos los avisos están en la campanita, siempre a la vista en el móvil.','Ajustes ordenado en tres grupos.','Al borrar datos eliges qué, con confirmación y opción de deshacer.','Tutorial más corto, con 5 pantallas.'],
    fix:['Un archivo de copia manipulado ya no puede colar contenido en la app.','Ninguna otra web puede mostrar Orbitra dentro de la suya.']},
   {v:'2.15',d:'2026-12-31',

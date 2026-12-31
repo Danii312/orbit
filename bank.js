@@ -157,7 +157,9 @@ const bankCat = s => { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); r
 // Los más usados, con sus siglas y un color que los recuerda.
 const TOPBANKS = [['imagin', 'im', '#111'], ['CaixaBank', 'CB', '#0a6ea8'], ['BBVA', 'BB', '#0b2a6b'], ['Banco Santander', 'S', '#c40000'], ['Banco de Sabadell', 'BS', '#0068a6'], ['ING', 'ING', '#c74600'], ['Openbank', 'O', '#b3123f'], ['Bankinter', 'BK', '#b34700'], ['Unicaja Banco', 'U', '#1f6b2e'], ['Ibercaja Banco', 'IB', '#00629b'], ['Abanca', 'A', '#2a5caa'], ['Kutxabank', 'K', '#b3261e'], ['Cajamar Caja Rural', 'CM', '#00707a'], ['Laboral Kutxa', 'LK', '#5b2a86'], ['Revolut', 'R', '#3a3f4b'], ['N26', 'N26', '#1f6f68'], ['Trade Republic', 'TR', '#222'], ['MyInvestor Banco', 'MI', '#1d4ed8']];
 const BANKS = [...TOPBANKS.map(b => b[0]), ...'Andbank Banca privada|Arquia Bank|Banca March|Banco Cetelem|Banco Cooperativo Español|Banco Inversis|Banco Mediolanum|Banco Pichincha|Bank Norwegian|BiG|bunq|Caixa Benicarló|Caixa Guissona|Caixa Popular|Caixa Rural Almenara|Caixa Rural Altea|Caixa Rural Burriana|Caixa Rural d’Alginet|Caixa Rural Galega|Caixa Rural La Vall|Caixa Rural les Coves|Caixa Rural Nules|Caixa Rural Torrent|Caixa Rural Vila-real|Caixa Rural Vilafamés|Caixa Rural Vilavella|Caixa Rural Xilxes|Caixa Sant Vicent|Caixa Turís|Caixa Vinaròs|Caixacallosa|Caixalmassora|Caixalqueries|Caixapetrer|Caja Rural Cañete de las Torres|Caja Rural Central en Orihuela|Caja Rural d’Algemesí|Caja Rural de Adamuz|Caja Rural de Albal|Caja Rural de Aragón|Caja Rural de Asturias|Caja Rural de Baena|Caja Rural de Casas Ibáñez|Caja Rural de Cheste|Caja Rural de Extremadura|Caja Rural de Gijón|Caja Rural de Jaén|Caja Rural de L’Alcúdia|Caja Rural de Navarra|Caja Rural de Nueva Carteya|Caja Rural de Onda|Caja Rural de Salamanca|Caja Rural de Soria|Caja Rural de Teruel|Caja Rural de Utrera|Caja Rural de Villamalea|Caja Rural de Villar|Caja Rural de Zamora|Caja Rural del Sur|Caja Rural Granada|Caja Rural Regional|Caja Rural San José de Alcora|Caja Viva|Cajasieste|CBNK|Colonya|Creand|Deutsche Bank|Eurocaja Rural|Ferratum Bank|Fiare Banca Etica|Globalcaja|HSBC|Klarna|Monzo|MoraBanc|PayPal|Renta 4 Banco|Ruralnostra|Self Bank|SumUp|Triodos Bank|UBS|Vivid Money|Wise|WiZink'.split('|')];
-const bankKey = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/\b(banco|caja rural$|de|s\.?a\.?)\b/g, '').replace(/\W/g, '');
+const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); // sin tildes ni mayúsculas
+const bankKey = s => fold(s).replace(/[’']/g, '').replace(/\b(banco|caja rural$|de|s\.?a\.?)\b/g, '').replace(/\W/g, '');
+const TOPKEY = Object.fromEntries(TOPBANKS.map((b, i) => [bankKey(b[0]), { i, t: b[1], c: b[2] }]));
 // Conexión de este dispositivo. h: {changed(), today()}
 function createBank(h) {
   const KEY = 'orbit-bank', RE = /^(https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec)(?:#([0-9a-f]{40}))?$/;
@@ -177,13 +179,13 @@ function createBank(h) {
   }
   return {
     get S() { return S; }, get on() { return !!S.on; }, get running() { return running; }, get list() { return list ||= bankList(S.mov); }, keep, call, read,
-    code() { if (!S.key) keep({ key: Array.from(crypto.getRandomValues(new Uint8Array(20)), b => b.toString(16).padStart(2, '0')).join('') }); return BRIDGE.replace('__CLAVE__', S.key).replace('__APP__', location.origin + location.pathname.replace(/index\.html$/, '')); },
+    code() { if (!S.key) keep({ key: Array.from(crypto.getRandomValues(new Uint8Array(20)), b => b.toString(16).padStart(2, '0')).join('') }); return BRIDGE.replace('__CLAVE__', S.key).replace('__APP__', HERE); },
     // Dirección del puente, o el enlace completo copiado de otro dispositivo.
     link(s) { const m = RE.exec(s.trim()); if (!m || !m[2] && !S.key) return false; keep({ url: m[1], ...(m[2] ? { key: m[2] } : {}) }); return true; },
     // Vuelta desde el puente recién creado. Solo vale si la firma está hecha con la clave de este dispositivo.
     async back() {
       const p = new URLSearchParams(location.hash.slice(1)), u = p.get('puente'), f = p.get('firma') || ''; if (!u) return null;
-      history.replaceState(null, '', location.pathname);
+      history.replaceState(null, '', HERE);
       if (S.on || !S.key || !RE.test(u) || u.includes('#')) return false;
       try {
         const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(S.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);

@@ -1,6 +1,7 @@
 // ---- Conexión con Google Drive. Solo ve el archivo que crea la propia app (permiso drive.file). ----
 // Si se activan los avisos, también crea un calendario propio (permiso calendar.app.created): no ve los demás calendarios.
 // h: {rec(), apply(rec), busy(), status(texto), choose(), leave(), events(), cal(), setCal(id)}
+const HERE = location.origin + location.pathname.replace(/index\.html$/, ''); // dirección de la app
 function createDrive(h) {
   const API = 'https://www.googleapis.com/', NAME = 'orbit-datos.json', id = (window.ORBIT || {}).clientId || '';
   const load = (s, k) => { try { return JSON.parse(s.getItem(k)) || {}; } catch (e) { return {}; } };
@@ -9,20 +10,19 @@ function createDrive(h) {
   const say = s => { state = s; h.status(s); };
   const valid = () => tok.v && Date.now() < tok.exp;
   const iosApp = /iPad|iPhone|iPod/.test(navigator.userAgent) && navigator.standalone;
-  const here = location.origin + location.pathname.replace(/index\.html$/, '');
 
   const CAL = API + 'auth/calendar.app.created';
   function login(silent, cal = S.cal) {
     const st = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     keep({ state: st, silent: !!silent, asked: Date.now(), wantCal: !!cal });
     h.leave();
-    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: id, redirect_uri: here, response_type: 'token', scope: API + 'auth/drive.file' + (cal ? ' ' + CAL : ''), state: st, ...(S.email ? { login_hint: S.email } : {}), ...(silent ? { prompt: 'none' } : {}) }));
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: id, redirect_uri: HERE, response_type: 'token', scope: API + 'auth/drive.file' + (cal ? ' ' + CAL : ''), state: st, ...(S.email ? { login_hint: S.email } : {}), ...(silent ? { prompt: 'none' } : {}) }));
   }
   // Al volver de Google, la dirección trae el permiso; se guarda y se borra de la barra.
   function back() {
     const p = new URLSearchParams(location.hash.slice(1));
     if (!p.has('state') || !(p.has('access_token') || p.has('error'))) return '';
-    history.replaceState(null, '', here);
+    history.replaceState(null, '', HERE);
     const good = S.state && p.get('state') === S.state; keep({ state: null });
     if (!good) return 'No se ha podido comprobar la respuesta de Google. Inténtalo otra vez.';
     if (p.has('error')) { keep({ needAuth: true }); return S.silent ? '' : p.get('error') === 'access_denied' ? 'No has dado permiso a Orbitra.' : 'Google ha respondido con un error: ' + p.get('error'); }
