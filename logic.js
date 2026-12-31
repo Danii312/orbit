@@ -37,6 +37,9 @@ const weeksIn=(st,k)=>weeksOf(k,startOf(st,k));
 const perWeek=(whole,k)=>Math.round(whole*7/lastDay(k)),isWhole=m=>m?.whole!=null;
 // f.from: primer mes en el que descuenta un gasto que ya estaba pagado de antes.
 const due=(f,k)=>f.from&&f.from>k?0:f.amount;
+// Lo que faltó en un mes sale de ahorros o, con m.carry=1, de los extras del mes siguiente (0: se eligió ahorros).
+// owes: lo que el mes k descuenta de sus extras por el anterior.
+function owes(st,k){const p=addMonth(k,-1);return st.months[p]?.carry?Math.max(0,-calc(st,p,'').extraLeft):0}
 // moves: los movimientos del mes, si ya se han separado antes.
 function calc(st,k,today,moves){
   const m=st.months[k],start=startOf(st,k),end=endOf(k),from=start<k?start:k+'-01',mv=moves||st.moves.filter(x=>!x.del&&x.date>=from&&x.date<=end),of=t=>sum(mv.filter(x=>x.type===t),x=>x.amount);
@@ -46,8 +49,8 @@ function calc(st,k,today,moves){
   });
   const fixed=sum(m.fixed,f=>due(f,k)),weekSum=sum(weeks,w=>w.budget),direct=sum(mv.filter(x=>x.type==='ingreso'&&x.to==='ahorro'),x=>x.amount),income=of('ingreso')-direct,extraSpent=of('extra'),out=of('ahorro');
   const over=sum(weeks,w=>Math.max(-w.left,0)),fromWeeks=sum(weeks,w=>w.closed&&w.ok?Math.max(w.left,0):0);
-  const extraBase=m.salary+income-fixed-m.saving-weekSum,extraLeft=extraBase-extraSpent-over,ended=end<today,kept=start<=today?m.saving:0; // el ahorro fijo cuenta desde el primer día, no al preparar el mes
-  return {m,mv,whole,start,end,weeks,fixed,weekSum,income,direct,extraSpent,out,over,fromWeeks,extraBase,extraLeft,ended,kept,saved:kept+fromWeeks+(ended?extraLeft:0)+direct-out};
+  const debt=owes(st,k),extraBase=m.salary+income-fixed-m.saving-weekSum-debt,extraLeft=extraBase-extraSpent-over,ended=end<today,kept=start<=today?m.saving:0,next=addMonth(k,1),passed=m.carry&&(st.months[next]||st.upto===k)?Math.max(0,-extraLeft):0; // el ahorro fijo cuenta desde el primer día, no al preparar el mes
+  return {m,mv,whole,start,end,weeks,fixed,weekSum,income,direct,extraSpent,out,over,fromWeeks,extraBase,extraLeft,debt,passed,ended,kept,saved:kept+fromWeeks+(ended?extraLeft+passed:0)+direct-out};
 }
 // Semanas de calendario de un mes, también si se lleva entero. En ese caso el presupuesto es la parte proporcional y no hay sobrante propio.
 function calWeeks(st,k,today){
@@ -95,7 +98,7 @@ function habits(st,today){
 }
 const nextDay=s=>iso(new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8)+1));
 // Total ahorrado tal como estaba al acabar el día end (del mes k).
-const savedAt=(st,k,end,today)=>totalSaved({...st,months:Object.fromEntries(Object.entries(st.months).filter(([m])=>m<=k)),moves:st.moves.filter(x=>x.date<=end)},end<today?nextDay(end):today);
+const savedAt=(st,k,end,today)=>totalSaved({...st,upto:k,months:Object.fromEntries(Object.entries(st.months).filter(([m])=>m<=k)),moves:st.moves.filter(x=>x.date<=end)},end<today?nextDay(end):today);
 // Últimos periodos ya empezados, por semanas o por meses.
 function periods(st,today,by,max){
   const ks=Object.keys(st.months).sort().filter(k=>startOf(st,k)<=today);
@@ -231,7 +234,7 @@ function rescue(st,today){
   const short=-c.extraLeft,ahead=c.weeks.filter(w=>w.end>=today&&w.left>0),room=sum(ahead,w=>w.left),free=Math.max(0,Math.min(unassigned(st,today),totalSaved(st,today)));
   const subs=c.m.fixed.filter(f=>f.sub),flex=Object.entries(byCat(st,k,31)).filter(([n])=>!NEEDED.includes(n)&&n!=='Sin categoría').sort((a,b)=>b[1]-a[1])[0];
   // El ahorro fijo ya cuenta dentro del total: lo que falte de verdad es lo que no cubren ni las semanas ni los ahorros.
-  return {short,room,share:room?short/room:null,weeks:ahead.length,saving:Math.min(c.m.saving,short),free,hole:Math.max(0,short-room-Math.max(0,totalSaved(st,today))),subs:{n:subs.length,sum:sum(subs,f=>f.amount)},flex:flex?{name:flex[0],sum:flex[1]}:null,later:c.m.fixed.filter(f=>!f.paid&&!f.year&&due(f,k)&&f.amount>0).sort((a,b)=>b.amount-a.amount)[0]||null};
+  return {short,passed:c.passed,room,share:room?short/room:null,weeks:ahead.length,saving:Math.min(c.m.saving,short),free,hole:Math.max(0,short-room-Math.max(0,totalSaved(st,today))),subs:{n:subs.length,sum:sum(subs,f=>f.amount)},flex:flex?{name:flex[0],sum:flex[1]}:null,later:c.m.fixed.filter(f=>!f.paid&&!f.year&&due(f,k)&&f.amount>0).sort((a,b)=>b.amount-a.amount)[0]||null};
 }
 // ---- Resumen de un mes y propuesta de reparto para el siguiente. ----
 const up5=n=>Math.ceil(n/500)*500,down5=n=>Math.floor(n/500)*500; // múltiplos de 5 €
@@ -243,7 +246,7 @@ function summary(st,k,today){
 function propose(st,k,today){
   const to=addMonth(k,1),t=st.months[to];if(isPart(st,k)||to<today.slice(0,7)||t&&to===today.slice(0,7)&&+today.slice(8)>10||t?.ok?.length||endOf(k)>=today)return null;
   const c=calc(st,k,today),base=t||c.m,wa=weekAvg(st,today),whole=isWhole(base),b=whole?base.whole:base.weekly,w=wa&&whole?{...wa,avg:Math.round(wa.avg*lastDay(to)/7)}:wa,r={to,whole,avg:w?.avg||0,from:{saving:base.saving,weekly:b}}; // con el mes entero, weekly y avg son importes al mes
-  const wk=n=>whole?n:sum(weeksIn(st,to),x=>Math.round(n*x.days/7)),room=t?calc(st,to,today).extraBase:c.m.salary-sum(c.m.fixed.filter(f=>!f.end||f.end>=to),f=>due(f,to))-base.saving-wk(b),fits=(saving,weekly)=>room-(saving-base.saving)-(wk(weekly)-wk(b))>=0;
+  const wk=n=>whole?n:sum(weeksIn(st,to),x=>Math.round(n*x.days/7)),room=t?calc(st,to,today).extraBase:c.m.salary-sum(c.m.fixed.filter(f=>!f.end||f.end>=to),f=>due(f,to))-base.saving-wk(b)-owes(st,to),fits=(saving,weekly)=>room-(saving-base.saving)-(wk(weekly)-wk(b))>=0;
   const set=(why,saving,weekly)=>fits(saving,weekly)&&(saving!==base.saving||weekly!==b)?{...r,why,saving,weekly}:null;
   if(w&&w.days>=21&&b&&w.avg>b*1.05)return set('over',base.saving,up5(w.avg))||{...r,why:'tight'};
   if(w&&w.days>=21&&b&&w.avg<b*.8){const n=Math.min(b,up5(w.avg*1.1)),p=n<b&&set('under',base.saving+down5(wk(b)-wk(n)),n);if(p)return p}
