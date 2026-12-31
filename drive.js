@@ -1,5 +1,6 @@
 // ---- Conexión con Google Drive. Solo ve el archivo que crea la propia app (permiso drive.file). ----
-// h: {rec(), apply(rec), busy(), status(texto), choose(), leave()}
+// Si se activan los avisos, también crea un calendario propio (permiso calendar.app.created): no ve los demás calendarios.
+// h: {rec(), apply(rec), busy(), status(texto), choose(), leave(), events(), cal(), setCal(id)}
 function createDrive(h) {
   const API = 'https://www.googleapis.com/', NAME = 'orbit-datos.json', id = (window.ORBIT || {}).clientId || '';
   const load = (s, k) => { try { return JSON.parse(s.getItem(k)) || {}; } catch (e) { return {}; } };
@@ -10,11 +11,12 @@ function createDrive(h) {
   const iosApp = /iPad|iPhone|iPod/.test(navigator.userAgent) && navigator.standalone;
   const here = location.origin + location.pathname.replace(/index\.html$/, '');
 
-  function login(silent) {
+  const CAL = API + 'auth/calendar.app.created';
+  function login(silent, cal = S.cal) {
     const st = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-    keep({ state: st, silent: !!silent, asked: Date.now() });
+    keep({ state: st, silent: !!silent, asked: Date.now(), wantCal: !!cal });
     h.leave();
-    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: id, redirect_uri: here, response_type: 'token', scope: API + 'auth/drive.file', state: st, ...(S.email ? { login_hint: S.email } : {}), ...(silent ? { prompt: 'none' } : {}) }));
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: id, redirect_uri: here, response_type: 'token', scope: API + 'auth/drive.file' + (cal ? ' ' + CAL : ''), state: st, ...(S.email ? { login_hint: S.email } : {}), ...(silent ? { prompt: 'none' } : {}) }));
   }
   // Al volver de Google, la dirección trae el permiso; se guarda y se borra de la barra.
   function back() {
@@ -27,13 +29,15 @@ function createDrive(h) {
     if (!(p.get('scope') || '').includes('drive.file')) { keep({ needAuth: true }); return 'Falta marcar el permiso de Drive en la pantalla de Google.'; }
     tok = { v: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') || 3600) * 1000 - 60000 };
     sessionStorage.setItem('orbit-token', JSON.stringify(tok));
-    keep({ needAuth: false, asked: 0, first: !S.on || !!S.first, on: true });
-    return '';
+    const cal = (p.get('scope') || '').includes('calendar.app.created'), want = S.wantCal && !S.silent;
+    keep({ needAuth: false, asked: 0, first: !S.on || !!S.first, on: true, cal, calErr: '', ...(cal && !S.cal ? { calSum: '' } : {}) });
+    return want ? cal ? 'Avisos de Calendar activados' : 'Falta marcar el permiso de Calendar en la pantalla de Google.' : '';
   }
   async function call(path, opt = {}) {
     const c = new AbortController(), to = setTimeout(() => c.abort(), 20000);
     try {
       const r = await fetch(API + path, { ...opt, signal: c.signal, cache: 'no-store', headers: { ...opt.headers, Authorization: 'Bearer ' + tok.v } });
+      if (r.status === 204) return null;
       if (r.ok) return opt.text ? await r.text() : await r.json();
       if (r.status === 401) { tok = {}; sessionStorage.removeItem('orbit-token'); }
       const e = Error('http'); e.code = r.status; e.body = await r.text().catch(() => ''); throw e;
@@ -84,7 +88,7 @@ function createDrive(h) {
         }
         keep({ md5: meta.md5Checksum, first: false, dirty: recText(h.rec()) !== text });
       }
-      keep({ at: Date.now() }); retry = 0; say('ok'); if (S.dirty) again = true;
+      keep({ at: Date.now() }); retry = 0; say('ok'); if (S.dirty) again = true; else await calendar();
     } catch (e) {
       if (e.code === 401) { running = false; return renew(); }
       if (e.code === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used/.test(e.body)) say('api');
@@ -92,12 +96,39 @@ function createDrive(h) {
       else { say(navigator.onLine ? 'pending' : 'offline'); later(Math.min(300000, 5000 * 2 ** retry++)); }
     } finally { running = false; if (again) later(300); }
   }
+  // Avisos: un calendario «Orbitra» con un evento por cada suscripción o pago con fecha. Solo se toca cuando algo cambia.
+  async function calendar() {
+    if (!S.cal) return;
+    const want = h.events(), send = (m, o) => ({ method: m, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }), mark = JSON.stringify([h.cal(), want.map(e => e.id).sort()]);
+    if (S.calSum === mark) return;
+    try {
+      let id = h.cal(), have = null;
+      if (id) try { have = []; let t = ''; do { const l = await call(`calendar/v3/calendars/${encodeURIComponent(id)}/events?maxResults=2500&fields=nextPageToken,items(id)${t ? '&pageToken=' + encodeURIComponent(t) : ''}`); have.push(...(l.items || [])); t = l.nextPageToken; } while (t); } catch (e) { if (e.code !== 404 && e.code !== 410) throw e; id = have = null; }
+      if (!id) {
+        if (!want.length) return keep({ calSum: mark, calErr: '' });
+        id = (await call('calendar/v3/calendars', send('POST', { summary: 'Orbitra', description: 'Avisos de pagos creados por Orbitra.' }))).id; have = []; h.setCal(id);
+      }
+      const base = `calendar/v3/calendars/${encodeURIComponent(id)}/events`, ids = new Set(have.map(e => e.id));
+      for (const e of want) if (!ids.has(e.id)) try { await call(base, send('POST', e)); } catch (x) { if (x.code !== 409) throw x; await call(base + '/' + e.id, send('PUT', { ...e, status: 'confirmed' })); }
+      const now = new Set(want.map(e => e.id));
+      for (const e of have) if (/^orb[0-9a-f]+$/.test(e.id) && !now.has(e.id)) try { await call(base + '/' + e.id, { method: 'DELETE' }); } catch (x) { if (x.code !== 404 && x.code !== 410) throw x; }
+      keep({ calSum: JSON.stringify([id, [...now].sort()]), calErr: '' });
+    } catch (e) {
+      if (e.code === 401) throw e;
+      keep({ calErr: e.code === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used/.test(e.body) ? 'api' : e.code === 403 && /insufficient/i.test(e.body) ? 'auth' : 'red' });
+    } finally { h.status(state); }
+  }
+  async function calOff() {
+    const id = h.cal(); let ok = true; if (id && valid()) try { await call('calendar/v3/calendars/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { ok = e.code === 404 || e.code === 410; }
+    else ok = !id;
+    if (ok) h.setCal(''); keep({ cal: false, calSum: '', calErr: '' }); return ok;
+  }
   function off() { S = {}; tok = {}; localStorage.removeItem('orbit-drive'); sessionStorage.removeItem('orbit-token'); clearTimeout(timer); say(''); }
   const wake = () => { if (!document.hidden) sync(); };
   addEventListener('online', wake); addEventListener('offline', () => S.on && say('offline')); document.addEventListener('visibilitychange', wake);
   setInterval(() => { if (!document.hidden && S.on && (valid() || S.dirty) && !['bad', 'api', 'auth'].includes(state)) sync(); }, 30000);
   return {
-    ready: !!id, back, sync, off, login: () => { keep({ needAuth: false }); login(false); },
+    ready: !!id, back, sync, off, login: cal => { keep({ needAuth: false }); login(false, cal || S.cal); }, calOff, get cal() { return !!S.cal; }, get calErr() { return S.calErr || ''; },
     changed() { if (S.on) { keep({ dirty: true }); if (state !== 'auth') say(navigator.onLine ? 'pending' : 'offline'); later(700); } },
     get on() { return !!S.on; }, get email() { return S.email || ''; }, get state() { return state || (S.on ? 'pending' : ''); }, get at() { return S.at; }
   };

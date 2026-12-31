@@ -158,8 +158,8 @@ function createBank(h) {
   }
   async function read(now) {
     if (!S.on || running || !navigator.onLine) return; running = true; h.changed();
-    const t = h.today(), min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60));
-    try { const r = await call('leer', { desde: S.from > min ? S.from : min, ya: !!now }); keep({ at: r.at, bal: r.saldo, mov: r.mov, until: r.hasta, bank: r.banco, err: '' }); }
+    const t = h.today(), from = S.from || t.slice(0, 8) + '01', min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60));
+    try { const r = await call('leer', { desde: from > min ? from : min, ya: !!now }); keep({ at: r.at, bal: r.saldo, mov: r.mov, until: r.hasta, bank: r.banco, err: '' }); }
     catch (e) { keep({ err: e.message, tried: Date.now() }); } finally { running = false; h.changed(); }
   }
   return {

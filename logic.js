@@ -160,6 +160,18 @@ function calLink(f,today,price){
   const n=every(f),when=n>1&&n<12?everyTxt(n):f.year?`el ${d} de ${new Date(2024,+f.date.slice(5,7)-1,1).toLocaleDateString('es-ES',{month:'long'})}`:`el día ${d}`;
   return 'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${f.name} ${f.sub?'se renueva':'se paga'} ${when} (${price})`,dates:`${day}T100000/${day}T101500`,details:'Aviso creado desde Orbitra. Si lo cancelas, borra también este aviso.',recur:n===12?'RRULE:FREQ=YEARLY':`RRULE:FREQ=MONTHLY;${n>1?`INTERVAL=${n};`:''}BYMONTHDAY=${by}`});
 }
+// Eventos para el calendario de avisos: uno por suscripción o pago con fecha, que se repite. El identificador sale de su contenido,
+// así que si algo cambia se crea otro y se quita el anterior. eur: función que escribe un importe.
+function calEvents(st,today,eur){
+  const c=monthOf(st,today),k=Object.keys(st.months).sort().filter(k=>k<=c).at(-1)||Object.keys(st.months).sort()[0];if(!k)return[];
+  return st.months[k].fixed.filter(f=>(f.sub||f.year)&&f.date).map(f=>{
+    const d=+f.date.slice(8),n=every(f),days=d>28?Array.from({length:d-27},(_,i)=>28+i).join()+';BYSETPOS=-1':d;
+    const e={summary:`${f.name} · ${eur(f.year||f.amount)}`,description:`${f.sub?'Se renueva':'Se paga'} ${everyTxt(n)}. Aviso creado por Orbitra.`,start:{date:f.date},end:{date:nextDay(f.date)},recurrence:[`RRULE:FREQ=MONTHLY;INTERVAL=${n};BYMONTHDAY=${days}`],reminders:{useDefault:false,overrides:[{method:'popup',minutes:2*1440-600}]},transparency:'transparent'};
+    return {id:'orb'+hex(f.id+JSON.stringify(e)),...e};
+  });
+}
+// Resumen en hexadecimal de un texto (FNV-1a en dos mitades).
+const hex=s=>[2166136261,3335557771].map(h=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(16).padStart(8,'0')}).join('');
 // ---- ¿Me lo puedo permitir? Solo aconseja: no apunta ni bloquea nada. ----
 // Semana: lo de casi todas las semanas. Extras: lo que no pasa cada semana y los imprevistos. Ahorros: lo grande y planeado.
 const WEEKLY=['Comida','Transporte','Ocio'],BASIC=['Comida','Transporte'],NEEDED=[...BASIC,'Casa','Recibos','Salud']; // en NEEDED no se propone recortar

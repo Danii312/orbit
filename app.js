@@ -39,10 +39,10 @@ function applyRec(n){
 setInterval(()=>{if(late&&!busy()){late=false;render()}},1500);
 addEventListener('storage',e=>{if(e.key===KEY){loadLocal();$('#toast').hidden=true;if(busy())late=true;else render()}});
 const STATE={ok:'Guardado en Drive',busy:'Sincronizando…',pending:'Pendiente de subir',offline:'Sin conexión',auth:'Reconectar con Google',bad:'Archivo de Drive ilegible',api:'Falta activar Drive API'};
-function showState(){const b=$('#syn');if(b){b.textContent=STATE[drive.state]||'Conectar con Drive';b.dataset.s=drive.state;b.hidden=!drive.ready}const n=$('#synn');if(n)n.textContent=STATE[drive.state]||'';const m=$('#synm');if(m&&drive.email)m.textContent=' con '+drive.email}
+function showState(){const cs=$('#calst');if(cs)cs.textContent=calState();const b=$('#syn');if(b){b.textContent=STATE[drive.state]||'Conectar con Drive';b.dataset.s=drive.state;b.hidden=!drive.ready}const n=$('#synn');if(n)n.textContent=STATE[drive.state]||'';const m=$('#synm');if(m&&drive.email)m.textContent=' con '+drive.email}
 function chooseData(){return new Promise(ok=>{const D=$('#sheet');D.innerHTML=`<div style="display:grid;gap:12px"><h2 id="shh">Hay datos en los dos sitios</h2><p>Este dispositivo tiene datos y tu Drive también. ¿Qué quieres hacer?</p><button class="pri" data-c="drive">Usar los de Drive</button><button data-c="join">Juntar los dos</button><button class="txt" data-c="">Cancelar la conexión</button><small class="mut">«Usar los de Drive» sustituye lo que hay en este dispositivo.</small></div>`;
   let done=false;const end=v=>{if(done)return;done=true;D.removeEventListener('close',onx);if(D.open)D.close();D.innerHTML='';ok(v)},onx=()=>end('');D.addEventListener('close',onx);D.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>end(b.dataset.c));D.showModal()})}
-const drive=createDrive({rec:()=>rec,apply:applyRec,busy,status:()=>showState(),choose:chooseData,leave:()=>{try{sessionStorage.setItem('orbit-ui',JSON.stringify({tab,view}))}catch(e){}}});
+const drive=createDrive({rec:()=>rec,apply:applyRec,busy,status:()=>showState(),choose:chooseData,events:()=>calEvents(st,today(),eur),cal:()=>st.cal||'',setCal:id=>{if(id)st.cal=id;else delete st.cal;save()},leave:()=>{try{sessionStorage.setItem('orbit-ui',JSON.stringify({tab,view}))}catch(e){}}});
 const bank=createBank({today,changed:()=>{if($('#bankl')){if(!document.activeElement?.closest('#sheet select'))drawBank()}else if(!busy())render()}});
 function toast(msg,undo,label='Deshacer',ms=6000){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?`<button>${label}</button>`:'<span></span>'}`;t.hidden=false;if(undo)t.querySelector('button').onclick=()=>{undo();save();t.hidden=true;render()};clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,ms)}
 const cur=()=>monthOf(st,today()); // mes en curso, que puede haber empezado antes del día 1
@@ -72,8 +72,17 @@ const loanTxt=(n,k)=>n?`Última cuota en ${mName(addMonth(k,n-1))}. Después se 
 const daily=d=>d.mode==='mes'?val(d.whole):d.key?sum(weeksIn(st,d.key),w=>Math.round(val(d.weekly)*w.days/7)):0;
 const owed=d=>d.key?owes(st,d.key):0; // lo que faltó el mes anterior, si se eligió descontarlo de este
 function rest(d){return val(d.salary)-sum(d.fixed,part)-val(d.saving)-daily(d)-owed(d)}
+// Primera vez: qué es y qué se puede conectar. Todo es opcional.
+function welcome(){
+  const row=(i,t,x,at,done)=>`<div class="wl row">${badge(i)}<p class="g"><strong>${t}</strong><br><small class="mut">${x}</small></p>${done?'<span class="good wd">Listo</span>':`<button ${at} aria-label="Conectar ${t}">Conectar</button>`}</div>`;
+  return `<div class="wz"><h1>Te damos la bienvenida a Orbitra</h1><p class="mut">Reparte tu nómina, apunta tus gastos y mira cómo crecen tus ahorros.</p>
+  <button class="pri" data-a="begin">Empezar</button><button data-a="tour">Ver cómo funciona en un minuto</button>
+  <div class="wls"><h2>Conecta lo que quieras</h2><p class="mut"><small>Es opcional. Puedes hacerlo ahora o más tarde, en Ajustes.</small></p>
+  ${drive.ready?row('cloud','Google Drive','Tus datos, en todos tus dispositivos.','data-a="glogin"',drive.on)+row('cal','Google Calendar','Avisos antes de cada pago.','data-a="gcal"',drive.cal):''}${row('bank','Mi banco','Tu saldo y tus movimientos. Mejor desde el PC.','data-a="bkset"',bank.on)}</div>${drive.on?'<p class="mut" id="synn" role="status"></p>':''}
+  <label>¿Tienes una copia? Restáurala<input type="file" id="imp" accept=".json,application/json"></label><p class="mut"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no mueve dinero y no pide contraseñas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p></div>`;
+}
 function wizard(){
-  const d=st.draft,c=today().slice(0,7),n=addMonth(c,1),late=+today().slice(8)>=20,first=!keys().length;
+  const d=st.draft,c=today().slice(0,7),n=addMonth(c,1),late=+today().slice(8)>=20,first=!keys().length;if(first&&!d.step&&!d.go)return welcome();
   const field=(id,label,v)=>`<label for="${id}">${label}<input class="huge" id="${id}" data-d="${id}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(v)}"></label>`;
   const S=[
    ()=>`<h1>¿Qué mes preparamos?</h1><p class="mut">Hoy es ${dt(today()).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}.</p>
@@ -88,10 +97,10 @@ function wizard(){
     ${mes?field('whole','Para todo el mes',d.whole):field('weekly','Para cada semana',d.weekly)}${sw?`<p class="tip"><small>Los gastos que ya has apuntado se conservan. ${mes?'Lo que sobró en semanas ya terminadas vuelve al dinero del mes.':'Se colocan en su semana, y tendrás que confirmar lo que sobró en las que ya han terminado.'}</small></p>`:''}<div id="wk"></div>`},
    ()=>{const r=rest(d),w=daily(d),mes=d.mode==='mes';return`<h1>Así queda ${mName(d.key)}</h1><div>${[['Nómina',val(d.salary),'good'],['Gastos fijos',sum(d.fixed,part),'bad'],['Ahorro fijo',val(d.saving),''],...(owed(d)?[[`Lo que faltó en ${mon(addMonth(d.key,-1))}`,owed(d),'bad']]:[]),[mes?'Dinero para el mes':'Dinero para las semanas',w,''],['Fondo de extras',r,r<0?'bad':'']].map(([a,b,c],i)=>`<div class="li row"><p>${a}${i?` <span class="mut">· ${Math.round(b/val(d.salary)*100)} %</span>`:''}</p><b class="${c}">${c==='bad'&&b>0?'−':''}${eur(b)}</b></div>`).join('')}</div><p class="tip"><small>El fondo de extras es para lo que no pasa cada semana y para los imprevistos. ${mes?'También cubre lo que te pases del dinero del mes':'También cubre las semanas en las que te pases'}, así que conviene no dejarlo muy bajo.</small></p>`}
   ];
-  return `${first&&!d.step?`<button class="sav row t-first" data-a="tour"><span>¿Es tu primera vez?<br><small class="mut">Mira cómo funciona con un ejemplo. Un minuto.</small></span><span aria-hidden="true">→</span></button>`:''}<div class="wz"><div class="steps" role="img" aria-label="Paso ${d.step+1} de 6">${S.map((_,i)=>`<i class="${i<=d.step?'on':''}"></i>`).join('')}</div>
+  return `<div class="wz"><div class="steps" role="img" aria-label="Paso ${d.step+1} de 6">${S.map((_,i)=>`<i class="${i<=d.step?'on':''}"></i>`).join('')}</div>
    ${S[d.step]()}${d.step>1?'<div class="left" id="left"></div>':''}<p class="bad" id="err" role="alert"></p>
    <div class="row">${d.step?'<button data-a="back">Atrás</button>':'<span></span>'}${d.step?`<button class="pri" data-a="next">${d.step===5?'Guardar el mes':'Continuar'}</button>`:''}</div>
-   ${keys().length?'<button class="txt" data-a="cancel">Cancelar</button>':d.step?'':(drive.ready&&!drive.on?'<button data-a="glogin">Ya uso Orbitra: conectar con Drive</button>':'')+(drive.on?'<p class="mut" id="synn" role="status"></p>':'')+'<label>¿Ya tienes una copia? Restáurala<input type="file" id="imp" accept=".json,application/json"></label><p class="mut"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no pide contraseñas ni datos de tarjetas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p>'}</div>`;
+   ${keys().length?'<button class="txt" data-a="cancel">Cancelar</button>':''}</div>`;
 }
 function live(){
   const d=st.draft;if(!d)return;const l=$('#left'),w=$('#wk');
@@ -308,7 +317,9 @@ function setCarry(k,v){
 // ---- Banco: saldo, movimientos nuevos y conexión. ----
 const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<2?'ahora mismo':m<60?`hace ${m} minutos`:m<120?'hace 1 hora':m<1440?`hace ${Math.floor(m/60)} horas`:m<2880?'hace 1 día':`hace ${Math.floor(m/1440)} días`};
 const bankErr=e=>({permiso:'El permiso del banco ha caducado. Renuévalo para seguir viendo tus movimientos.',limite:'El banco no permite más consultas por hoy. Se volverá a intentar solo.',puente:'Tu puente no responde. Comprueba la dirección y que lo publicaste para «Cualquier persona».',red:'Sin conexión.',clave:'El puente tiene otra clave. Copia otra vez el código y pégalo en él.',datos:'Enable Banking no reconoce esos datos. Revisa el ID y el archivo.',op:'El puente es de otra versión. Copia otra vez el código.'})[e]||(/^banco/.test(e)?'El banco ha respondido con un error. '+esc(e.replace(/^banco ?/,'')):esc(e));
-const news=()=>bankNew(st,bank.list,bank.S.from||today());
+// Se empieza por el primer día del mes en curso, cuando ya está preparado.
+const bankFrom=()=>{const c=cur(),t=today();if(!bank.S.from&&st.months[c])bank.keep({from:startOf(st,c)<t?startOf(st,c):t});return bank.S.from||t};
+const news=()=>bankNew(st,bank.list,bankFrom());
 function bankCard(){
   if(!bank.on||view!==cur())return'';const B=bank.S,n=news().length,bad=B.err==='permiso';
   return `<section class="bkc"><div class="row">${badge('bank')}<p class="g"><strong>${esc(B.bank||'Banco')}</strong><br><small class="mut">${bank.running?'Leyendo el banco…':B.at?'Actualizado '+ago(B.at):'Sin datos todavía'}</small></p><b>${B.bal==null?'—':eur(B.bal)}</b></div>${B.err&&!bank.running?`<p class="bad"><small>${bankErr(B.err)}</small></p>`:''}
@@ -360,6 +371,8 @@ const BANK={
   async bkbanks(){await bkTry(async()=>{const l=(await bank.call('bancos')).bancos,mine=l.filter(b=>/caixa|imagin/i.test(b.n));bank.keep({banks:[...mine,...l.filter(b=>!mine.includes(b))]});connectSheet()})},
   async bkgo(){const n=$('#bkbank').value,b=bank.S.banks.find(b=>b.n===n);await bkTry(async()=>{const r=await bank.call('permiso',{banco:n,max:b.m,dir:bank.S.url,volver:location.origin+location.pathname});if(!/^https:\/\//.test(r.url))throw Error('op');bank.keep({wait:1});location.assign(r.url)})}
 };
+const calState=()=>({api:'Falta activar Google Calendar API en el proyecto de Google.',auth:'Google ya no da permiso. Desactívalo y actívalo otra vez.',red:'No se ha podido actualizar. Se volverá a intentar solo.'})[drive.calErr]||(drive.cal?`Te avisa a las 10:00, dos días antes de cada pago con fecha. ${(n=>n===1?'Ahora hay 1 aviso.':`Ahora hay ${n} avisos.`)(calEvents(st,today(),eur).length)}`:'');
+const calSet=()=>!drive.ready?'':`<section>${hd('cal','Avisos en Calendar')}${drive.cal?`<p id="calst">${calState()}</p><button data-a="caloff">Desactivar</button>`:`<p>Te avisa dos días antes de cada suscripción o pago con fecha.</p><p class="mut"><small>Crea un calendario llamado «Orbitra» en Google Calendar y solo puede ver ese.${drive.on?'':' También se conectará Google Drive.'}</small></p><button class="pri" data-a="gcal">Activar avisos</button>`}</section>`;
 const bankSet=()=>`<section>${hd('bank','Banco')}${bank.on?`<p>Conectado a ${esc(bank.S.bank||'tu banco')}${bank.S.until?` hasta el ${dLong(bank.S.until.slice(0,10))}`:''}.</p><p class="mut"><small>Orbitra solo puede leer. No puede mover dinero ni ve tu contraseña.</small></p><div class="btns"><button data-a="bkset">Renovar permiso</button><button data-a="bkshare">Copiar enlace para otro dispositivo</button><button data-a="bkoff">Desconectar</button></div>`:`<p>Mira tu saldo y revisa los movimientos nuevos sin copiarlos a mano.</p><p class="mut"><small>Orbitra solo podrá leer. No podrá mover dinero ni verá tu contraseña.</small></p><button class="pri" data-a="bkset">Conectar mi banco</button>`}</section>`;
 const bkTell=m=>$('#sheet').open?bkSay(m):toast(m);
 const bkSay=m=>{const e=$('#err');if(e){e.textContent=m;e.className='note'}};
@@ -384,8 +397,8 @@ async function bankSubmit(s){
 }
 // El banco ya ha dado permiso: se empieza a leer desde el primer día del mes en curso.
 async function bankReady(r){
-  if(!r.sesion||Date.parse(r.sesion.hasta)<Date.now())return false;const c=cur(),t=today();
-  bank.keep({on:1,wait:0,err:'',ses:r.sesion.t,until:r.sesion.hasta,bank:r.sesion.banco,from:bank.S.from||(st.months[c]&&startOf(st,c)<t?startOf(st,c):t)});if($('#sheet').open)shut();tab='mes';view=cur();render();await bank.read(true);
+  if(!r.sesion||Date.parse(r.sesion.hasta)<Date.now())return false;
+  bank.keep({on:1,wait:0,err:'',ses:r.sesion.t,until:r.sesion.hasta,bank:r.sesion.banco});bankFrom();if($('#sheet').open)shut();tab='mes';view=cur();render();await bank.read(true);
   if(!bank.S.err)toast('Banco conectado');return true;
 }
 async function bankBack(){if(!bank.S.wait)return bank.wake();try{const r=await bank.call('estado');if(bank.S.on&&r.sesion?.t===bank.S.ses)return;await bankReady(r)}catch(e){}}
@@ -488,7 +501,7 @@ const fixedBar=s=>{const t=s.tot('paid')+s.tot('due')+s.tot('keep')||1;return`<s
 function fixedList(l){
   if(!l.length)return'';const s=fixedState(l),t=today(),D=d=>dt(d).toLocaleDateString('es-ES',{day:'numeric',month:'long'});
   const row=(f,k)=>{const wait=k==='later',on=s.at(f),past=k==='due'&&on&&on<t,n=[wait?`Ya estaba pagado. Se descuenta desde ${mName(f.from)}`:'',f.year?wait?eur(f.year)+' '+everyTxt(every(f)):yearTxt(f):'',f.end?(n=>n<=1?'Última cuota':`Quedan ${n} cuotas · termina en ${mName(f.end)}`)(monthsTo(view,f.end)+1):'',past?`Tocaba el ${D(on)}. ¿Ya te lo han cobrado?`:f.date?`${f.sub?'Se renueva':'Se paga'} el ${D(renewal(f,t))}`:f.sub?'Sin fecha de cobro. Tócala para ponerla y recibir avisos':''].filter(Boolean),tag=f.sub?'Suscripción':f.end?'A plazos':'';
-    return `<div class="fxr ${k}" data-fid="${esc(f.id)}"><div class="row"><label class="ckl"><input type="checkbox" aria-label="${esc(f.name)}: pagado" ${wait?'checked disabled':`data-paid="${esc(f.id)}" ${f.paid?'checked':''}`}></label><button class="mv row" data-a="editfx" data-id="${esc(f.id)}"><p class="g"><span class="nm">${esc(f.name)}</span>${tag?` <span class="tag">${tag}</span>`:''}${n.map(t=>`<br><small class="mut">${t}</small>`).join('')}</p><b>${eur(due(f,view))}</b></button></div>${renewal(f,t)&&k!=='paid'?`<a class="cl" href="${esc(calLink(f,t,eur(f.year||f.amount)))}" target="_blank" rel="noopener noreferrer">Crear aviso<span class="sr"> en Google Calendar para ${esc(f.name)}</span></a>`:''}</div>`};
+    return `<div class="fxr ${k}" data-fid="${esc(f.id)}"><div class="row"><label class="ckl"><input type="checkbox" aria-label="${esc(f.name)}: pagado" ${wait?'checked disabled':`data-paid="${esc(f.id)}" ${f.paid?'checked':''}`}></label><button class="mv row" data-a="editfx" data-id="${esc(f.id)}"><p class="g"><span class="nm">${esc(f.name)}</span>${tag?` <span class="tag">${tag}</span>`:''}${n.map(t=>`<br><small class="mut">${t}</small>`).join('')}</p><b>${eur(due(f,view))}</b></button></div>${!drive.cal&&renewal(f,t)&&k!=='paid'?`<a class="cl" href="${esc(calLink(f,t,eur(f.year||f.amount)))}" target="_blank" rel="noopener noreferrer">Crear aviso<span class="sr"> en Google Calendar para ${esc(f.name)}</span></a>`:''}</div>`};
   const tile=(k,a)=>`<div class="${k}"><small>${a}</small><b>${eur(s.tot(k))}</b></div>`;
   return `<div class="fsum">${fixedBar(s)}<div class="ftl">${tile('paid','Pagado')}${tile('due','Por pagar')}${s.keep.length?tile('keep','Apartado'):''}</div></div>
   ${s.n&&!s.due.length?`<p class="fok"><strong>${s.keep.length?'No queda nada por pagar':'Todo pagado'}</strong> en ${mon(view)}.</p>`:''}
@@ -602,7 +615,7 @@ function gra(){
   <div class="more">${table}</div>${compare(ks,t)}`;
 }
 const aju=()=>`<div class="row top"><h1>Ajustes</h1></div><div class="cols" style="margin-top:0"><section>${hd('theme','Aspecto')}<fieldset class="seg t3" aria-label="Tema">${[['light','Claro'],['dark','Oscuro'],['auto','Automático']].map(([k,v])=>`<label><input type="radio" name="theme" value="${k}" ${theme.choice===k?'checked':''}><span>${v}</span></label>`).join('')}</fieldset><p class="mut"><small>«Automático» usa el tema de tu móvil o PC. Se elige en cada dispositivo.</small></p></section><section>${hd('cloud','Google Drive')}${!drive.ready?'<p>Falta el ID de cliente de Google en el archivo config.js. Hasta entonces, los datos se guardan solo en este dispositivo.</p>':drive.on?`<p>Conectado<span id="synm">${drive.email?' con '+esc(drive.email):''}</span>. Tus datos están en el archivo <strong>orbit-datos.json</strong> de tu Drive.</p><p class="mut" id="synn" role="status"></p><div class="btns"><button data-a="syn">Sincronizar ahora</button><button data-a="goff">Desconectar</button></div>`:'<p>Conéctalo para ver lo mismo en el PC y en el móvil. Orbitra solo podrá ver el archivo que ella misma cree.</p><button class="pri" data-a="glogin">Conectar con Google Drive</button>'}</section><section>${hd('save','Copia de seguridad')}${downloads?'<button class="pri" data-a="exp">Descargar copia</button>':''}<label for="imp">Restaurar una copia<input type="file" id="imp" accept=".json,application/json"></label>${pending?`<div class="note"><p>La copia tiene ${Object.keys(pending.months).length} meses y ${pending.moves.filter(x=>!x.del).length} movimientos. Sustituirá todo lo que hay ahora.</p><div class="row"><button data-a="impno">Cancelar</button><button class="pri" data-a="impyes">Sustituir</button></div></div>`:''}</section>
- ${bankSet()}
+ ${calSet()}${bankSet()}
  <section>${hd('help','Cómo funciona')}<p class="mut"><small>Un recorrido de un minuto por cada apartado, con datos inventados. No cambia nada de lo tuyo.</small></p><button data-a="tour">Ver el tutorial</button></section>
  <section>${hd('tip','Consejos')}<label class="chk"><input type="checkbox" id="tips" ${tipsOn()?'checked':''}><p>Mostrar consejos en los objetivos y en Gráficas</p></label><p class="mut"><small>Son orientativos y no cambian nada de tus datos.</small></p></section>
  <section>${hd('purse','Ahorros que ya tenías')}<p class="mut"><small>Lo que tenías guardado antes de usar Orbitra. Se pone una sola vez: lo que ahorras cada mes se suma solo.</small></p><form id="ini"><label for="inival">Importe al empezar<input id="inival" inputmode="decimal" value="${esc(plain(st.initial))}" placeholder="0,00"></label><p class="bad" id="err" role="alert"></p><button>Guardar</button></form></section>
@@ -623,6 +636,9 @@ document.addEventListener('click',async e=>{
   else if(a==='afford')affordSheet();
   else if(a==='affadd'){const {n,src,c}=b.dataset;shut();openSheet(null);if(c)setCat(c,true);$('#amt').value=plain(+n);$(`[name=src][value=${src}]`).checked=true;syncSheet();$('#note').focus()}
   else if(a==='rescue')rescueSheet();
+  else if(a==='begin'){d.go=1;save();render();scrollTo(0,0);appear(app.firstElementChild)}
+  else if(a==='gcal')drive.login(true);
+  else if(a==='caloff'){b.disabled=true;drive.calOff().then(ok=>{render();toast(ok?'Avisos quitados de Google Calendar':'Avisos desactivados. Borra el calendario «Orbitra» desde Google Calendar')})}
   else if(BANK[a])BANK[a](b);
   else if(a==='short')shortSheet(b.dataset.k);
   else if(a==='carry')setCarry(b.dataset.k,+b.dataset.v);
