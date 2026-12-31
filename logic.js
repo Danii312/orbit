@@ -154,12 +154,6 @@ function upcoming(st,today){
   const c=monthOf(st,today),k=Object.keys(st.months).sort().filter(k=>k<=c).at(-1);if(!k)return[];
   return st.months[k].fixed.map(f=>({f,on:renewal(f,today)})).filter(r=>r.on&&daysTo(today,r.on)<=(r.f.year?14:3)&&!(r.f.paid&&r.on.slice(0,7)===k)&&!(r.on.slice(0,7)!==k&&st.months[r.on.slice(0,7)]&&!st.months[r.on.slice(0,7)].fixed.some(x=>x.id===r.f.id))).map(r=>({...r,days:daysTo(today,r.on)})).sort((a,b)=>a.days-b.days);
 }
-// Enlace para crear en Google Calendar un aviso que se repite, dos días antes de cada cobro a las 10:00.
-function calLink(f,today,price){
-  const on=renewal(f,today),d=+f.date.slice(8),m=on.slice(0,7),by=d>2?Math.min(d-2,28):d-3,pm=d>2?m:addMonth(m,-1),day=pm.replace('-','')+pad(by>0?by:lastDay(pm)+by+1);
-  const n=every(f),when=n>1&&n<12?everyTxt(n):f.year?`el ${d} de ${new Date(2024,+f.date.slice(5,7)-1,1).toLocaleDateString('es-ES',{month:'long'})}`:`el día ${d}`;
-  return 'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:`${f.name} ${f.sub?'se renueva':'se paga'} ${when} (${price})`,dates:`${day}T100000/${day}T101500`,details:'Aviso creado desde Orbitra. Si lo cancelas, borra también este aviso.',recur:n===12?'RRULE:FREQ=YEARLY':`RRULE:FREQ=MONTHLY;${n>1?`INTERVAL=${n};`:''}BYMONTHDAY=${by}`});
-}
 // Eventos para el calendario de avisos: uno por suscripción o pago con fecha, que se repite. El identificador sale de su contenido,
 // así que si algo cambia se crea otro y se quita el anterior. eur: función que escribe un importe.
 function calEvents(st,today,eur){
