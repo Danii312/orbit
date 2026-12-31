@@ -382,7 +382,7 @@ async function bkLinked(auto){
   if(bkLook)return;bkLook=true;
   try{await bkTry(async()=>{
     if(bank.S.pend)try{await bank.enrolled()}catch(e){if(e.message!=='activar')throw e;const d=$('#bkform .mdet');if(d&&!auto)d.open=true;
-      throw Error(auto?'Tu banco todavía no está enlazado. Si ya has terminado, espera un momento y pulsa «Ya está enlazado».':'Enable Banking dice que tu banco todavía no está enlazado. Termina ese paso en su web y vuelve a pulsar «Ya está enlazado».')}
+      throw Error(auto?'Tu banco todavía no está enlazado. Si ya has terminado, espera un momento y pulsa «Ya está enlazado».':'Enable Banking dice que tu banco todavía no está enlazado. Termina ese paso en su web y vuelve a pulsar «Ya está enlazado». (Código E'+(bank.S.pend.ck?1:0)+')')}
     await bankNext();
   })}finally{bkLook=false}
 }

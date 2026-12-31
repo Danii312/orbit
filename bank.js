@@ -96,7 +96,7 @@ function createBank(h) {
   async function mail(email) { await login('getOobConfirmationCode', { requestType: 'EMAIL_SIGNIN', email, continueUrl: 'http://localhost:8888/', canHandleCodeInApp: true }); tok = null; keep({ email, pend: null }); }
   async function relay(path, body) {
     let r, o = {}; try { r = await fetch(PUENTE + path, { method: 'POST', cache: 'no-store', headers: { Authorization: 'Bearer ' + tok.t, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); o = await r.json().catch(() => ({})); } catch (e) { throw Error(navigator.onLine ? 'puente' : 'red'); }
-    if (r.ok) return o; if (r.status === 401) { tok = null; throw Error('enlace'); } throw Error(r.status >= 500 ? 'puente' : 'alta');
+    if (r.ok) return { ...o, ck: r.headers.get('X-Galleta') ? 1 : 0 }; if (r.status === 401) { tok = null; throw Error('enlace'); } throw Error(r.status >= 500 ? 'puente' : 'alta');
   }
   async function enroll(text) {
     if (!S.pend) {
@@ -111,7 +111,7 @@ function createBank(h) {
       if (!APP.test(o.app_id)) throw Error('alta'); keep({ pend: { app: o.app_id, key } });
     }
     // Si no se puede pedir desde aquí, se enlaza en la web de Enable Banking.
-    if (!S.pend.url && tok) try { const u = (await relay('/alta/enlazar', { app: S.pend.app, banco: S.want })).url; if (/^https:\/\//.test(u)) keep({ pend: { ...S.pend, url: u } }); } catch (e) {}
+    if (!S.pend.url && tok) try { const { url, ck } = await relay('/alta/enlazar', { app: S.pend.app, banco: S.want }); if (/^https:\/\//.test(url)) keep({ pend: { ...S.pend, url, ck } }); } catch (e) {}
     tok = null;
   }
   async function enrolled() { await setup(S.pend.app, S.pend.key); keep({ pend: null }); }
