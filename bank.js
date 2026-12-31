@@ -85,6 +85,36 @@ function createBank(h) {
     if (r.active === false) throw Error('activar');
     keep({ app, key });
   }
+  // Alta sin formulario: la persona pega el enlace de acceso que le manda Enable Banking y Orbitra crea su aplicación.
+  // El enlace va directo a Enable Banking. El pase que devuelve dura una hora y solo está en memoria.
+  let tok = null;
+  async function login(path, body) {
+    let r, o; try { r = await fetch('https://enablebanking.com/api/relyingparty/' + path, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); o = await r.json(); } catch (e) { throw Error(navigator.onLine ? 'puente' : 'red'); }
+    if (r.ok) return o; const m = String(o.error?.message || '');
+    throw Error(/OOB_CODE/.test(m) ? 'enlace' : /EMAIL/.test(m) ? 'correo' : /TOO_MANY|QUOTA/.test(m) || r.status === 429 ? 'espera' : r.status >= 500 ? 'puente' : 'banco ' + r.status);
+  }
+  async function mail(email) { await login('getOobConfirmationCode', { requestType: 'EMAIL_SIGNIN', email, continueUrl: 'http://localhost:8888/', canHandleCodeInApp: true }); tok = null; keep({ email, pend: null }); }
+  async function relay(path, body) {
+    let r, o = {}; try { r = await fetch(PUENTE + path, { method: 'POST', cache: 'no-store', headers: { Authorization: 'Bearer ' + tok.t, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); o = await r.json().catch(() => ({})); } catch (e) { throw Error(navigator.onLine ? 'puente' : 'red'); }
+    if (r.ok) return o; if (r.status === 401) { tok = null; throw Error('enlace'); } throw Error(r.status >= 500 ? 'puente' : 'alta');
+  }
+  async function enroll(text) {
+    if (!S.pend) {
+      if (!tok || Date.now() - tok.at > 3e6) {
+        const c = /oobCode(?:=|%3D|%253D)([\w-]{10,})/i.exec(text); if (!c) throw Error('nolink');
+        const o = await login('emailLinkSignin', { oobCode: c[1], email: S.email }); if (!o.idToken) throw Error('doble'); tok = { t: o.idToken, at: Date.now() };
+      }
+      const k = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 4096, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+      const out = async (f, x) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey(f, x))));
+      const key = await out('pkcs8', k.privateKey), pub = (await out('spki', k.publicKey)).match(/.{1,64}/g).join('\n');
+      const o = await relay('/alta/app', { publica: `-----BEGIN PUBLIC KEY-----\n${pub}\n-----END PUBLIC KEY-----`, correo: S.email, casa: HERE });
+      if (!APP.test(o.app_id)) throw Error('alta'); keep({ pend: { app: o.app_id, key } });
+    }
+    // Si no se puede pedir desde aquí, se enlaza en la web de Enable Banking.
+    if (!S.pend.url && tok) try { const u = (await relay('/alta/enlazar', { app: S.pend.app, banco: S.want })).url; if (/^https:\/\//.test(u)) keep({ pend: { ...S.pend, url: u } }); } catch (e) {}
+    tok = null;
+  }
+  async function enrolled() { await setup(S.pend.app, S.pend.key); keep({ pend: null }); }
   const banks = async () => ((await api('GET', '/aspsps?country=ES&psu_type=personal')).aspsps || []).filter(a => a.name && !/^mock/i.test(a.name)).map(a => ({ n: a.name, m: a.maximum_consent_validity || 0 }));
   // Pide permiso y devuelve la página del banco.
   async function ask(b) {
@@ -147,7 +177,7 @@ function createBank(h) {
   }
   return {
     get S() { return S; }, get on() { return !!S.on; }, get busy() { return busy; }, get running() { return running; }, get list() { return list ||= bankList(S.mov); }, get name() { return S.ses?.bank || ''; }, get until() { return S.ses?.until || ''; },
-    keep, setup, banks, ask, back, read, fresh: load,
+    keep, setup, mail, enroll, enrolled, banks, ask, back, read, fresh: load,
     // Todo lo que otro dispositivo de la misma persona necesita para conectarse.
     get share() { return S.key ? JSON.stringify({ app: S.app, key: S.key, ...(S.ses ? { ses: S.ses } : {}) }) : ''; },
     link(s) {
