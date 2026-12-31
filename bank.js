@@ -83,7 +83,7 @@ function createBank(h) {
     if (Array.isArray(r.redirect_urls) && !r.redirect_urls.includes(HERE)) throw Error('vuelta');
     if (r.environment && r.environment !== 'PRODUCTION') throw Error('prueba');
     if (r.active === false) throw Error('activar');
-    keep({ app, key });
+    keep({ app, key, sync: 0 }); // sync 0: esta clave manda sobre la que hubiera en Drive
   }
   // Alta sin formulario: la persona pega el enlace de acceso que le manda Enable Banking y Orbitra crea su aplicación.
   // El enlace va directo a Enable Banking. El pase que devuelve dura una hora y solo está en memoria.
