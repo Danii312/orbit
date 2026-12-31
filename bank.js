@@ -1,119 +1,7 @@
-// ---- Banco: lee el saldo y los movimientos a través de un puente privado que vive en la cuenta de Google de cada persona. ----
-// Orbitra es una página pública, así que la clave de la conexión no puede estar aquí: la guarda el puente. Solo se piden permisos de lectura.
-const BRIDGE = String.raw`// Puente privado entre Orbitra y tu banco. Solo lee: no puede mover dinero.
-// No compartas este código: lleva tu clave.
-const CLAVE = '__CLAVE__';
-const ORBITRA = '__APP__';
-const API = 'https://api.enablebanking.com';
-const props = () => PropertiesService.getScriptProperties();
-const leeProp = k => JSON.parse(props().getProperty(k) || 'null');
-const guarda = (k, v) => props().setProperty(k, JSON.stringify(v));
-
-function doPost(e) {
-  let r;
-  try {
-    const q = JSON.parse(e.postData.contents), ops = { estado, ajustes, bancos, permiso, leer, borrar };
-    if (q.clave !== CLAVE) throw Error('clave');
-    if (!Object.keys(ops).includes(q.op)) throw Error('op');
-    r = Object.assign({ ok: true }, ops[q.op](q));
-  } catch (x) { r = { ok: false, error: String(x.message || x).slice(0, 300) }; }
-  return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
-}
-// Aquí vuelve el banco después de dar permiso.
-function doGet(e) {
-  const p = e.parameter || {}, s = leeProp('espera');
-  let t = 'Este es tu puente privado con el banco. Funciona.', ok = true;
-  if (p.code || p.error) {
-    try {
-      if (!s || p.state !== s.state || Date.now() - s.t > 36e5) throw Error('El permiso ha caducado. Vuelve a Orbitra e inténtalo otra vez.');
-      props().deleteProperty('espera');
-      if (p.error) throw Error('El banco no ha dado el permiso. Vuelve a Orbitra e inténtalo otra vez.');
-      const r = api('post', '/sessions', { code: p.code });
-      if (!(r.accounts || []).length) throw Error('El banco no ha compartido ninguna cuenta. Revisa que esté enlazada en Enable Banking.');
-      guarda('sesion', { id: r.session_id, t: Date.now(), hasta: (r.access || {}).valid_until || s.hasta, banco: s.banco,
-        cuentas: r.accounts.map(a => ({ uid: a.uid, h: String(a.identification_hash || a.uid).slice(0, 12) })) });
-      CacheService.getScriptCache().remove('leer');
-      t = 'Conectado. Ya puedes volver a Orbitra.';
-    } catch (x) { ok = false; t = x.message === 'permiso' ? 'El banco no ha aceptado el permiso. Inténtalo otra vez.' : String(x.message || x); }
-  }
-  // Recién creado: un botón lleva la dirección a Orbitra, firmada para que solo acepte la de este puente.
-  let nuevo = '';
-  if (!p.code && !p.error && !props().getProperty('pem')) try {
-    const u = ScriptApp.getService().getUrl();
-    if (/\/exec$/.test(u)) { nuevo = ORBITRA + '#puente=' + encodeURIComponent(u) + '&firma=' + Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(u, CLAVE)).replace(/=+$/, ''); t = 'Tu puente ya funciona. Pulsa el botón para seguir.'; }
-  } catch (x) {}
-  const esc = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), v = nuevo || s && s.volver;
-  return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px/1.5 sans-serif;max-width:420px;margin:60px auto;padding:0 20px;text-align:center"><h2>' + (ok ? 'Orbitra' : 'No se ha podido conectar') + '</h2><p>' + esc(t) + '</p>' + (v ? '<p><a target="_top" style="display:inline-block;padding:14px 24px;border-radius:12px;background:#4c3ca8;color:#fff;text-decoration:none;font-weight:bold" href="' + esc(v) + '">Volver a Orbitra</a></p>' : '') + '</div>').setTitle('Orbitra').addMetaTag('viewport', 'width=device-width,initial-scale=1');
-}
-function estado() {
-  const s = leeProp('sesion');
-  return { listo: !!props().getProperty('pem'), sesion: s && { t: s.t, hasta: s.hasta, banco: s.banco, cuentas: s.cuentas.length } };
-}
-function ajustes(q) {
-  const b = String(q.pem).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
-  if (!/^[0-9a-f-]{36}$/i.test(q.app) || b.length < 800) throw Error('datos');
-  const antes = [leeProp('app'), leeProp('pem')];
-  guarda('app', q.app); guarda('pem', '-----BEGIN PRIVATE KEY-----\n' + b.match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----\n');
-  try { api('get', '/application'); } catch (x) { if (antes[1]) { guarda('app', antes[0]); guarda('pem', antes[1]); } else { props().deleteProperty('app'); props().deleteProperty('pem'); } throw Error('datos'); }
-  return {};
-}
-function bancos() {
-  return { bancos: (api('get', '/aspsps?country=ES&psu_type=personal').aspsps || []).map(a => ({ n: a.name, m: a.maximum_consent_validity || 0 })) };
-}
-function permiso(q) {
-  const dias = 864e5, max = q.max ? Math.min(180 * dias, q.max * 1000) : 90 * dias, hasta = new Date(Date.now() + max - 6e5).toISOString(), state = Utilities.getUuid();
-  guarda('espera', { state, t: Date.now(), hasta, banco: q.banco, volver: /^https:\/\//.test(q.volver) ? q.volver : '' });
-  const r = api('post', '/auth', { access: { valid_until: hasta }, aspsp: { name: q.banco, country: 'ES' }, state, redirect_url: q.dir, psu_type: 'personal', language: 'es' });
-  return { url: r.url };
-}
-// Saldo y movimientos. Se recuerdan unas horas para no gastar las pocas consultas al día que permite el banco.
-function leer(q) {
-  if (!/^\d{4}-\d\d-\d\d$/.test(q.desde)) throw Error('datos');
-  const lock = LockService.getScriptLock(); lock.waitLock(25000);
-  try {
-    const s = leeProp('sesion'), cache = CacheService.getScriptCache(), ya = JSON.parse(cache.get('leer') || 'null');
-    if (!s || Date.parse(s.hasta) < Date.now()) throw Error('permiso');
-    if (ya && ya.desde <= q.desde && Date.now() - ya.at < (q.ya ? 10 : 230) * 6e4) return ya;
-    let saldo = 0, hay = false; const mov = [];
-    s.cuentas.forEach(c => {
-      const bs = (api('get', '/accounts/' + c.uid + '/balances').balances || []).filter(b => (b.balance_amount || {}).currency === 'EUR');
-      const b = ['ITAV', 'CLAV', 'ITBD', 'CLBD', 'XPCD'].map(t => bs.find(b => b.balance_type === t)).find(Boolean) || bs[0];
-      if (b) { saldo += Math.round(+b.balance_amount.amount * 100); hay = true; }
-      let k = '';
-      for (let i = 0; i < 30; i++) {
-        const r = api('get', '/accounts/' + c.uid + '/transactions?date_from=' + q.desde + (k ? '&continuation_key=' + encodeURIComponent(k) : ''));
-        (r.transactions || []).forEach(t => {
-          const m = t.transaction_amount || {}, otro = t.credit_debit_indicator === 'CRDT' ? t.debtor : t.creditor;
-          if (m.currency !== 'EUR' || t.status && t.status !== 'BOOK') return;
-          mov.push({ c: c.h, d: t.transaction_date || t.booking_date || t.value_date, a: Math.round(Math.abs(+m.amount) * 100), e: t.credit_debit_indicator === 'CRDT' ? 1 : 0, r: t.entry_reference || '', n: ((otro || {}).name || '').slice(0, 80), x: (t.remittance_information || []).join(' ').slice(0, 140) });
-        });
-        k = r.continuation_key; if (!k) break;
-      }
-    });
-    const r = { at: Date.now(), desde: q.desde, saldo: hay ? saldo : null, mov, hasta: s.hasta, banco: s.banco };
-    try { cache.put('leer', JSON.stringify(r), 21600); } catch (x) {}
-    return r;
-  } finally { lock.releaseLock(); }
-}
-function borrar() {
-  const s = leeProp('sesion');
-  if (s) try { api('delete', '/sessions/' + s.id); } catch (x) {}
-  props().deleteAllProperties(); CacheService.getScriptCache().remove('leer');
-  return {};
-}
-function api(method, path, body) {
-  const b64 = x => Utilities.base64EncodeWebSafe(x).replace(/=+$/, ''), now = Math.floor(Date.now() / 1000);
-  const h = b64(JSON.stringify({ typ: 'JWT', alg: 'RS256', kid: leeProp('app') })) + '.' + b64(JSON.stringify({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat: now, exp: now + 3600 }));
-  const o = { method, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + h + '.' + b64(Utilities.computeRsaSha256Signature(h, leeProp('pem'))) } };
-  if (body) { o.contentType = 'application/json'; o.payload = JSON.stringify(body); }
-  const r = UrlFetchApp.fetch(API + path, o), c = r.getResponseCode(), t = r.getContentText();
-  if (c < 300) return t ? JSON.parse(t) : {};
-  if (c === 429) throw Error('limite');
-  if (/SESSION|CONSENT|EXPIRED|REVOKED/i.test(t) && path !== '/sessions') throw Error('permiso');
-  let m = ''; try { m = JSON.parse(t).message || ''; } catch (x) {}
-  throw Error('banco ' + c + (m ? ': ' + m : ''));
-}
-`;
+// ---- Banco: lee el saldo y los movimientos con Enable Banking. Solo se piden permisos de lectura. ----
+// Cada persona usa su propia clave de Enable Banking, que se queda en su dispositivo (y en su Drive, si lo conecta).
+// Su API no admite peticiones desde un navegador: pasan por PUENTE (carpeta puente/), que las reenvía sin guardar nada.
+const PUENTE = 'https://orbit.orbitra-app.workers.dev';
 // Resumen corto y estable de un texto, para reconocer cada movimiento en todos los dispositivos.
 function shortHash(s) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -162,41 +50,94 @@ const bankKey = s => fold(s).replace(/[’']/g, '').replace(/\b(banco|caja rural
 const TOPKEY = Object.fromEntries(TOPBANKS.map((b, i) => [bankKey(b[0]), { i, t: b[1], c: b[2] }]));
 // Conexión de este dispositivo. h: {changed(), today()}
 function createBank(h) {
-  const KEY = 'orbit-bank', RE = /^(https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec)(?:#([0-9a-f]{40}))?$/;
-  let S = {}, list = null, running = false; try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  const KEY = 'orbit-bank', DAY = 864e5, APP = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  let S = {}, list = null, running = false, busy = false; const load = () => { try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; } if (S.url) S = {}; list = null; }; load();
   const keep = o => { S = { ...S, ...o }; list = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-  async function call(op, body = {}) {
-    const c = new AbortController(), to = setTimeout(() => c.abort(), 90000); let r;
-    try { r = await (await fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, op, clave: S.key }), signal: c.signal })).json(); }
-    catch (e) { throw Error(navigator.onLine ? 'puente' : 'red'); } finally { clearTimeout(to); }
-    if (!r.ok) throw Error(r.error); return r;
+  const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), txt = o => new TextEncoder().encode(typeof o === 'string' ? o : JSON.stringify(o));
+  // Pase de cinco minutos firmado con la clave de la persona: la clave nunca sale en la petición.
+  async function pass({ app, key }) {
+    let k; try { k = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(key), c => c.charCodeAt(0)), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']); } catch (e) { throw Error('datos'); }
+    const now = Math.floor(Date.now() / 1000), t = b64(txt({ typ: 'JWT', alg: 'RS256', kid: app })) + '.' + b64(txt({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat: now - 30, exp: now + 300 }));
+    return t + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k, txt(t)));
   }
-  async function read(now) {
+  async function api(method, path, body, who = S) {
+    const c = new AbortController(), to = setTimeout(() => c.abort(), 60000), auth = await pass(who); let r, t;
+    try { r = await fetch(PUENTE + path, { method, cache: 'no-store', signal: c.signal, headers: { Authorization: 'Bearer ' + auth, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); t = await r.text(); }
+    catch (e) { throw Error(navigator.onLine ? 'puente' : 'red'); } finally { clearTimeout(to); }
+    let o = {}; try { o = JSON.parse(t); } catch (e) {}
+    if (r.ok) return o;
+    if (r.status === 429) throw Error('limite');
+    if (/SESSION|CONSENT|EXPIRED|REVOKED/i.test(t) && /^\/accounts/.test(path)) throw Error('permiso');
+    if (r.status === 401 || r.status === 403 && path === '/application') throw Error('datos');
+    throw Error('banco ' + r.status + (o.message ? ': ' + String(o.message).slice(0, 200) : ''));
+  }
+  // Guarda la clave si Enable Banking la reconoce.
+  async function setup(app, pem) {
+    const key = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''); if (!APP.test(app) || key.length < 800 || /ENCRYPTED|RSA PRIVATE/.test(pem)) throw Error('datos');
+    const r = await api('GET', '/application', null, { app, key });
+    if (Array.isArray(r.redirect_urls) && !r.redirect_urls.includes(HERE)) throw Error('vuelta');
+    if (r.active === false) throw Error('activar');
+    keep({ app, key });
+  }
+  const banks = async () => ((await api('GET', '/aspsps?country=ES&psu_type=personal')).aspsps || []).filter(a => a.name && !/^mock/i.test(a.name)).map(a => ({ n: a.name, m: a.maximum_consent_validity || 0 }));
+  // Pide permiso y devuelve la página del banco.
+  async function ask(b) {
+    const until = new Date(Date.now() + (b.m ? Math.min(180 * DAY, b.m * 1000) : 90 * DAY) - 6e5).toISOString(), state = crypto.randomUUID();
+    const r = await api('POST', '/auth', { access: { valid_until: until }, aspsp: { name: b.n, country: 'ES' }, state, redirect_url: HERE, psu_type: 'personal', language: 'es' });
+    if (!/^https:\/\/([a-z0-9-]+\.)*enablebanking\.com\//.test(r.url)) throw Error('sitio');
+    keep({ wait: { state, t: Date.now(), until, bank: b.n } }); return r.url;
+  }
+  // Vuelta del banco. Devuelve null si no es una vuelta, '' si ha ido bien o el error.
+  async function back() {
+    const p = new URLSearchParams(location.search), w = S.wait; if (!p.has('state') || !(p.has('code') || p.has('error'))) return null;
+    history.replaceState(null, '', HERE);
+    if (!w || p.get('state') !== w.state || Date.now() - w.t > 36e5) return 'otro';
+    keep({ wait: null }); if (p.has('error')) return 'negado';
+    busy = true;
+    try {
+      const r = await api('POST', '/sessions', { code: p.get('code') }), acc = (r.accounts || []).filter(a => a.uid).map(a => ({ u: String(a.uid), h: String(a.identification_hash || a.uid).slice(0, 12) }));
+      if (!acc.length) return 'cuentas';
+      const old = S.ses; keep({ on: 1, err: '', ses: { id: r.session_id, until: (r.access || {}).valid_until || w.until, bank: w.bank, acc }, want: w.bank, at: 0, tried: 0 });
+      if (old && old.id !== r.session_id) api('DELETE', '/sessions/' + old.id).catch(() => {});
+      return '';
+    } catch (e) { return e.message; } finally { busy = false; }
+  }
+  async function read() {
     if (!S.on || running || !navigator.onLine) return; running = true; h.changed();
-    const t = h.today(), from = S.from || t.slice(0, 8) + '01', min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60));
-    try { const r = await call('leer', { desde: from > min ? from : min, ya: !!now }); keep({ at: r.at, bal: r.saldo, mov: r.mov, until: r.hasta, bank: r.banco, err: '' }); }
-    catch (e) { keep({ err: e.message, tried: Date.now() }); } finally { running = false; h.changed(); }
+    const t = h.today(), from = S.from || t.slice(0, 8) + '01', min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60)), since = from > min ? from : min, ses = S.ses;
+    try {
+      if (Date.parse(ses.until) < Date.now()) throw Error('permiso');
+      let bal = null; const mov = [];
+      await Promise.all(ses.acc.map(async c => {
+        const bs = ((await api('GET', `/accounts/${c.u}/balances`)).balances || []).filter(b => b.balance_amount?.currency === 'EUR'), b = ['ITAV', 'CLAV', 'ITBD', 'CLBD', 'XPCD'].map(t => bs.find(b => b.balance_type === t)).find(Boolean) || bs[0];
+        if (b) bal += Math.round(+b.balance_amount.amount * 100);
+        for (let i = 0, k = ''; i < 30; i++) {
+          const r = await api('GET', `/accounts/${c.u}/transactions?date_from=${since}` + (k ? '&continuation_key=' + encodeURIComponent(k) : ''));
+          for (const t of r.transactions || []) {
+            const m = t.transaction_amount || {}, inc = t.credit_debit_indicator === 'CRDT', who = inc ? t.debtor : t.creditor;
+            if (m.currency !== 'EUR' || t.status && t.status !== 'BOOK') continue;
+            mov.push({ c: c.h, d: t.transaction_date || t.booking_date || t.value_date, a: Math.round(Math.abs(+m.amount) * 100), e: inc ? 1 : 0, r: t.entry_reference || '', n: String(who?.name || '').slice(0, 80), x: (t.remittance_information || []).join(' ').slice(0, 140) });
+          }
+          k = r.continuation_key; if (!k) break;
+        }
+      }));
+      if (S.ses?.id === ses.id) keep({ at: Date.now(), bal, mov, err: '' });
+    } catch (e) { if (S.ses?.id === ses.id) keep({ err: e.message, tried: Date.now() }); } finally { running = false; h.changed(); }
   }
   return {
-    get S() { return S; }, get on() { return !!S.on; }, get running() { return running; }, get list() { return list ||= bankList(S.mov); }, keep, call, read,
-    code() { if (!S.key) keep({ key: Array.from(crypto.getRandomValues(new Uint8Array(20)), b => b.toString(16).padStart(2, '0')).join('') }); return BRIDGE.replace('__CLAVE__', S.key).replace('__APP__', HERE); },
-    // Dirección del puente, o el enlace completo copiado de otro dispositivo.
-    link(s) { const m = RE.exec(s.trim()); if (!m || !m[2] && !S.key) return false; keep({ url: m[1], ...(m[2] ? { key: m[2] } : {}) }); return true; },
-    // Vuelta desde el puente recién creado. Solo vale si la firma está hecha con la clave de este dispositivo.
-    async back() {
-      const p = new URLSearchParams(location.hash.slice(1)), u = p.get('puente'), f = p.get('firma') || ''; if (!u) return null;
-      history.replaceState(null, '', HERE);
-      if (S.on || !S.key || !RE.test(u) || u.includes('#')) return false;
-      try {
-        const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(S.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-        const sig = Uint8Array.from(atob(f.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-        if (!await crypto.subtle.verify('HMAC', k, sig, e.encode(u))) return false;
-      } catch (e) { return false; }
-      keep({ url: u }); return true;
+    get S() { return S; }, get on() { return !!S.on; }, get busy() { return busy; }, get running() { return running; }, get list() { return list ||= bankList(S.mov); }, get name() { return S.ses?.bank || ''; }, get until() { return S.ses?.until || ''; },
+    keep, setup, banks, ask, back, read, fresh: load,
+    // Todo lo que otro dispositivo de la misma persona necesita para conectarse.
+    get share() { return S.key ? JSON.stringify({ app: S.app, key: S.key, ...(S.ses ? { ses: S.ses } : {}) }) : ''; },
+    link(s) {
+      let o; try { o = JSON.parse(s); } catch (e) { return false; }
+      const a = o?.ses, str = x => typeof x === 'string' && !!x; if (!o || !APP.test(o.app) || !/^[\w+/=]{800,6000}$/.test(o.key)) return false;
+      if (a && !(/^[\w-]+$/.test(a.id) && str(a.bank) && Date.parse(a.until) && Array.isArray(a.acc) && a.acc.length && a.acc.every(c => /^[\w-]+$/.test(c.u) && str(c.h)))) return false;
+      keep({ app: o.app, key: o.key, ses: a, on: a ? 1 : 0, step: 2, err: '', at: 0, tried: 0, ...(a ? { want: a.bank } : {}) }); return true;
     },
-    fresh() { try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; } list = null; },
-    get share() { return S.url + '#' + S.key; },
-    wake() { if (S.on && Date.now() - Math.max(S.at || 0, S.tried || 0) > 4 * 36e5) read(); },
+    // El banco limita las consultas automáticas al día.
+    wake() { if (S.on && Date.now() - Math.max(S.at || 0, S.tried || 0) > 6 * 36e5) read(); },
+    async drop() { let ok = true; if (S.ses) try { await api('DELETE', '/sessions/' + S.ses.id); } catch (e) { ok = false; } S = {}; list = null; localStorage.removeItem(KEY); return ok; },
     off() { S = {}; list = null; localStorage.removeItem(KEY); }
   };
 }

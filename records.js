@@ -21,7 +21,7 @@ function flat(st) {
   for (const x of st.moves) if (!x.del && x.bank) o['b/' + x.id] = x.bank; // movimiento del banco al que corresponde
   for (const h in st.skip || {}) o['g/' + h] = 1; // movimientos del banco ya revisados que no se apuntan
   if (st.cal) o['k/cal'] = st.cal; // calendario de avisos, para que todos los dispositivos usen el mismo
-  if (st.link) o['k/bank'] = st.link; // puente del banco, para que los demás dispositivos se conecten solos
+  if (st.link) o['k/eb'] = st.link; // conexión con el banco, para que los demás dispositivos se conecten solos
   for (const p of st.pots) o['p/' + p.id] = { name: p.name, why: p.why, amount: p.amount, goal: p.goal };
   for (const p of st.pots) if (p.by) o['d/' + p.id] = p.by;
   return o;
@@ -58,7 +58,7 @@ function readRec(text) {
     x: v => (v.to === undefined || v.to === 'extra' || v.to === 'ahorro') && (v.pot === undefined || s(v.pot)) && /^\d{4}-\d\d-\d\d$/.test(v.date) && ['semana', 'extra', 'ahorro', 'ingreso'].includes(v.type) && amt(v.amount) && s(v.note), p: v => s(v.name) && s(v.why) && amt(v.amount) && amt(v.goal)
   };
   for (const [k, r] of Object.entries(o.rec)) {
-    if (!/^(initial|k\/(?:cal|bank)|[mwir]\/\d{4}-(0[1-9]|1[0-2])|(f|y|e|n|v|ok)\/\d{4}-(0[1-9]|1[0-2])\/.+|[xpcdbg]\/.+)$/.test(k)) continue;
+    if (!/^(initial|k\/(?:cal|eb)|[mwir]\/\d{4}-(0[1-9]|1[0-2])|(f|y|e|n|v|ok)\/\d{4}-(0[1-9]|1[0-2])\/.+|[xpcdbg]\/.+)$/.test(k)) continue;
     if (!r || !Number.isSafeInteger(r.t) || (!r.d && !ok[k.split('/')[0]](r.v))) throw Error('dato');
     out[k] = r.d ? { t: r.t, d: 1 } : { t: r.t, v: only(k.split('/')[0], r.v) };
   }
@@ -73,7 +73,7 @@ function unflat(rec) {
     if (k.startsWith('ok/') && mo) mo.ok.push(k.slice(11));
     if (k.startsWith('x/')) { const { at, ...x } = v; st.moves.push({ id: k.slice(2), ...x, ...(rec['c/' + k.slice(2)]?.v ? { cat: rec['c/' + k.slice(2)].v } : {}), ...(rec['b/' + k.slice(2)]?.v ? { bank: rec['b/' + k.slice(2)].v } : {}), upd: +at || 0, del: false }); }
     if (k === 'k/cal') st.cal = rec[k].v;
-    if (k === 'k/bank') st.link = rec[k].v;
+    if (k === 'k/eb') st.link = rec[k].v;
     if (k.startsWith('g/')) st.skip[k.slice(2)] = 1;
     if (k.startsWith('p/')) st.pots.push({ id: k.slice(2), ...v, ...(rec['d/' + k.slice(2)]?.v ? { by: rec['d/' + k.slice(2)].v } : {}), upd: 0 });
   }
