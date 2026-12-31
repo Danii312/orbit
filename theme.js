@@ -6,7 +6,7 @@ const theme = {
   apply() {
     const c = this.choice, dark = c === 'dark' || c !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = dark ? '#0c0f24' : '#e6e3ef'; });
+    document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = dark ? '#0c0f24' : '#dbd7e5'; });
   }
 };
 theme.apply();
