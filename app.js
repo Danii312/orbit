@@ -39,7 +39,7 @@ function applyRec(n){
 setInterval(()=>{if(late&&!busy()){late=false;render()}},1500);
 addEventListener('storage',e=>{if(e.key===KEY){loadLocal();$('#toast').hidden=true;if(busy())late=true;else render()}});
 const STATE={ok:'Guardado en Drive',busy:'Sincronizando…',pending:'Pendiente de subir',offline:'Sin conexión',auth:'Reconectar con Google',bad:'Archivo de Drive ilegible',api:'Falta activar Drive API'};
-function showState(){const cs=$('#calst');if(cs)cs.textContent=calState();const b=$('#syn');if(b){b.textContent=STATE[drive.state]||'Conectar con Drive';b.dataset.s=drive.state;b.hidden=!drive.ready}const n=$('#synn');if(n)n.textContent=STATE[drive.state]||'';const m=$('#synm');if(m&&drive.email)m.textContent=' con '+drive.email}
+function showState(){drawBell();const cs=$('#calst');if(cs)cs.textContent=calState();const b=$('#syn');if(b){b.textContent=STATE[drive.state]||'Conectar con Drive';b.dataset.s=drive.state;b.hidden=!drive.ready}const n=$('#synn');if(n)n.textContent=STATE[drive.state]||'';const m=$('#synm');if(m&&drive.email)m.textContent=' con '+drive.email}
 function chooseData(){return new Promise(ok=>{const D=$('#sheet');D.innerHTML=`<div style="display:grid;gap:12px"><h2 id="shh">Hay datos en los dos sitios</h2><p>Este dispositivo tiene datos y tu Drive también. ¿Qué quieres hacer?</p><button class="pri" data-c="drive">Usar los de Drive</button><button data-c="join">Juntar los dos</button><button class="txt" data-c="">Cancelar la conexión</button><small class="mut">«Usar los de Drive» sustituye lo que hay en este dispositivo.</small></div>`;
   let done=false;const end=v=>{if(done)return;done=true;D.removeEventListener('close',onx);if(D.open)D.close();D.innerHTML='';ok(v)},onx=()=>end('');D.addEventListener('close',onx);D.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>end(b.dataset.c));D.showModal()})}
 const drive=createDrive({rec:()=>rec,apply:applyRec,busy,status:()=>showState(),choose:chooseData,events:()=>calEvents(st,today(),eur),cal:()=>st.cal||'',setCal:id=>{if(id)st.cal=id;else delete st.cal;save()},leave:()=>{try{sessionStorage.setItem('orbit-ui',JSON.stringify({tab,view}))}catch(e){}}});
@@ -480,7 +480,7 @@ function mes(){
   const card=(l,v,pct,txt,k)=>`<div class="hero ${k}"><p class="ht">${k?ic(FILT[k][1]):''}${l}</p><p class="big ${v<0?'bad':''}">${eur(v)}</p>${pct===null?'':`<div class="bar"><i style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`}<p><small>${txt}</small></p></div>`;
   const hero=w?card(c.whole?future?`Para ${mon(view)}`:'Dinero del mes':future?`Semana del ${dShort(w.start)}`:'Esta semana',w.left,w.budget?w.spent/w.budget*100:w.spent?100:0,w.left<0?'Lo que falta sale de extras':`${eur(Math.floor(w.left/left))} al día · ${left===1?'último día':`quedan ${left} días`}`,'semana'):card('Ahorrado en el mes',c.saved,null,'Mes terminado','ahorro');
   const fs=fixedState(c.m.fixed),unpaid=fs.tot('due');
-  return `<h1 class="sr">Inicio</h1><div class="top row">${monthSel()}<button class="dots" data-a="menu" aria-haspopup="dialog" aria-label="Opciones de ${mName(view)}">${ic('<path d="M5 12h.01M12 12h.01M19 12h.01"/>')}</button>${nowBtn()}<button id="syn" class="syn" data-a="syn"></button></div>${earlyCard()}${needMonth(now)}${renewCard()}${bankCard()}${weekCard()}${shortCard()}${sumCard()}
+  return `<h1 class="sr">Inicio</h1><div class="top row">${monthSel()}<button class="dots" data-a="menu" aria-haspopup="dialog" aria-label="Opciones de ${mName(view)}">${ic('<path d="M5 12h.01M12 12h.01M19 12h.01"/>')}</button>${nowBtn()}</div>${earlyCard()}${needMonth(now)}${renewCard()}${bankCard()}${weekCard()}${shortCard()}${sumCard()}
   ${now===t.slice(0,7)&&t.slice(8)>='20'&&!st.months[nx]?`<button class="sav row" style="margin:0 0 12px" data-a="month" data-k="${nx}"><span>Preparar ${mName(nx)}</span><span aria-hidden="true">→</span></button>`:''}
   <div class="heros">${hero}${card('Extras',c.extraLeft,c.extraBase>0?(c.extraSpent+c.over)/c.extraBase*100:c.extraLeft<0?100:0,(c.passed?`Se descuenta de los extras de ${mon(addMonth(view,1))}`:c.extraLeft<0?(c.ended?'La diferencia salió de ahorros':'Si el mes acaba así, saldrá de ahorros'):c.over?`${eur(c.over)} han cubierto ${c.whole?'el mes':'semanas'}`:c.extraBase?`de ${eur(c.extraBase)}`:'Este mes no tienes fondo de extras')+(c.debt?` · ${eur(c.debt)} cubren ${mon(addMonth(view,-1))}`:''),'extra')}</div>
   ${c.extraLeft<0&&view===now?`<button class="sav row" data-a="rescue"><span>Te faltan ${eur(-c.extraLeft)}. Ver cómo arreglarlo</span><span aria-hidden="true">→</span></button>`:c.extraLeft<0&&c.ended&&st.months[addMonth(view,1)]?`<button class="sav row" data-a="short" data-k="${view}"><span>Cambiar de dónde salen esos ${eur(-c.extraLeft)}</span><span aria-hidden="true">→</span></button>`:''}
@@ -616,10 +616,64 @@ function gra(){
 }
 const aju=()=>`<div class="row top"><h1>Ajustes</h1></div><div class="cols" style="margin-top:0"><section>${hd('theme','Aspecto')}<fieldset class="seg t3" aria-label="Tema">${[['light','Claro'],['dark','Oscuro'],['auto','Automático']].map(([k,v])=>`<label><input type="radio" name="theme" value="${k}" ${theme.choice===k?'checked':''}><span>${v}</span></label>`).join('')}</fieldset><p class="mut"><small>«Automático» usa el tema de tu móvil o PC. Se elige en cada dispositivo.</small></p></section><section>${hd('cloud','Google Drive')}${!drive.ready?'<p>Falta el ID de cliente de Google en el archivo config.js. Hasta entonces, los datos se guardan solo en este dispositivo.</p>':drive.on?`<p>Conectado<span id="synm">${drive.email?' con '+esc(drive.email):''}</span>. Tus datos están en el archivo <strong>orbit-datos.json</strong> de tu Drive.</p><p class="mut" id="synn" role="status"></p><div class="btns"><button data-a="syn">Sincronizar ahora</button><button data-a="goff">Desconectar</button></div>`:'<p>Conéctalo para ver lo mismo en el PC y en el móvil. Orbitra solo podrá ver el archivo que ella misma cree.</p><button class="pri" data-a="glogin">Conectar con Google Drive</button>'}</section><section>${hd('save','Copia de seguridad')}${downloads?'<button class="pri" data-a="exp">Descargar copia</button>':''}<label for="imp">Restaurar una copia<input type="file" id="imp" accept=".json,application/json"></label>${pending?`<div class="note"><p>La copia tiene ${Object.keys(pending.months).length} meses y ${pending.moves.filter(x=>!x.del).length} movimientos. Sustituirá todo lo que hay ahora.</p><div class="row"><button data-a="impno">Cancelar</button><button class="pri" data-a="impyes">Sustituir</button></div></div>`:''}</section>
  ${calSet()}${bankSet()}
- <section>${hd('help','Cómo funciona')}<p class="mut"><small>Un recorrido de un minuto por cada apartado, con datos inventados. No cambia nada de lo tuyo.</small></p><button data-a="tour">Ver el tutorial</button></section>
+ <section>${hd('help','Cómo funciona')}<p class="mut"><small>Un recorrido de un minuto por cada apartado, con datos inventados. No cambia nada de lo tuyo.</small></p><div class="btns"><button data-a="tour">Ver el tutorial</button><button data-a="bnews">Novedades de la ${VER}</button></div></section>
  <section>${hd('tip','Consejos')}<label class="chk"><input type="checkbox" id="tips" ${tipsOn()?'checked':''}><p>Mostrar consejos en los objetivos y en Gráficas</p></label><p class="mut"><small>Son orientativos y no cambian nada de tus datos.</small></p></section>
  <section>${hd('purse','Ahorros que ya tenías')}<p class="mut"><small>Lo que tenías guardado antes de usar Orbitra. Se pone una sola vez: lo que ahorras cada mes se suma solo.</small></p><form id="ini"><label for="inival">Importe al empezar<input id="inival" inputmode="decimal" value="${esc(plain(st.initial))}" placeholder="0,00"></label><p class="bad" id="err" role="alert"></p><button>Guardar</button></form></section>
  <section>${hd('bin','Borrar todo')}<p class="mut">Elimina los meses y movimientos${drive.on?' de este dispositivo y también de tu Drive':' de este dispositivo'}.</p><button data-a="wipe" class="bad">Borrar todos los datos</button><p class="mut" style="margin-top:16px"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no pide contraseñas ni datos de tarjetas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p></section></div>`;
+// ---- Campanita: todo lo pendiente y las novedades de cada versión ----
+// Lo leído se guarda en cada dispositivo. Cada aviso tiene un identificador que cambia cuando pasa algo nuevo.
+const VER=NEWS[0].v,icoBell='<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 21h4"/>';
+const bellGet=()=>{try{return JSON.parse(localStorage.getItem('orbit-bell'))||{}}catch(e){return{}}},bellPut=o=>{try{localStorage.setItem('orbit-bell',JSON.stringify({...bellGet(),...o}))}catch(e){}};
+let newer=''; // versión publicada mientras la app estaba abierta
+function notices(){
+  const t=today(),c=cur(),p=addMonth(c,-1),l=[],add=(id,i,h,x,at)=>l.push({id,i,h,x,at}),m=st.months[c],pm=st.months[p],B=bank.S;
+  if(newer)add('v/'+newer,'save',`Versión ${newer} disponible`,'Toca para actualizar Orbitra.','data-a="breload"');
+  if(['auth','bad','api'].includes(drive.state))add('d/'+drive.state,'cloud',STATE[drive.state],'Tus cambios no se están guardando en Google Drive.','data-a="syn"');
+  if(drive.cal&&['api','auth'].includes(drive.calErr))add('k/'+drive.calErr,'cal','Google Calendar no se actualiza',calState(),'data-a="tab" data-t="aju"');
+  if(bank.on){
+    const n=m?news():[],d=B.until?daysTo(t,B.until.slice(0,10)):99;
+    if(B.err==='permiso'||d<=7)add('p/'+B.until,'bank',B.err==='permiso'||d<0?'El permiso del banco ha caducado':`El permiso del banco caduca ${d===0?'hoy':d===1?'mañana':`en ${d} días`}`,'Renuévalo para seguir viendo tus movimientos.','data-a="bkset"');
+    if(n.length)add('b/'+hex(n.map(x=>x.id).sort().join()),'bank',n.length===1?'1 movimiento nuevo del banco':`${n.length} movimientos nuevos del banco`,'Di de dónde sale cada uno.','data-a="bkopen"');
+  }
+  if(!m&&keys().some(k=>k<c))add('m/'+c,'cal',`Toca preparar ${mName(c)}`,'Hasta entonces, tus gastos se apuntan en el mes anterior.',`data-a="month" data-k="${c}"`);
+  for(const r of upcoming(st,t))add(`r/${r.f.id}/${r.on}`,'bill',`${esc(r.f.name)} ${r.f.sub?'se renueva':'se paga'} ${r.days===0?'hoy':r.days===1?'mañana':`en ${r.days} días`}`,`${cap(dt(r.on).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}))} · ${eur(r.f.year||r.f.amount)}`,`data-a="bfix" data-id="${esc(r.f.id)}"`);
+  const w=toConfirm(st,t);if(w.length)add(`w/${w.at(-1).k}/${w.at(-1).start}`,'purse',w.length>1?`${w.length} ${w.some(x=>wholeAt(x.k))?'periodos':'semanas'} por confirmar`:wholeAt(w[0].k)?`Confirma lo que sobró en ${mon(w[0].k)}`:'Confirma lo que sobró de la semana',`${w.length>1?'La primera':'Parece que'} ${w.length>1?'dejó':'sobraron'} ${eur(w[0].left)}. Compruébalo y pásalo a ahorros.`,'data-a="bhome"');
+  if(m){const x=calc(st,c,t).extraLeft;if(x<0)add('x/'+c,'tip',`Te faltan ${eur(-x)} este mes`,'Mira las formas de arreglarlo.','data-a="rescue"')}
+  if(pm){const s=calc(st,p,t);if(m&&s.ended&&s.extraLeft<0&&pm.carry==null)add('c/'+p,'purse',`En ${mon(p)} faltaron ${eur(-s.extraLeft)}`,'Elige de dónde salen.',`data-a="short" data-k="${p}"`);
+    if(s.ended&&!w.some(x=>x.k===p))add('s/'+p,'bars',`Resumen de ${mon(p)}`,s.saved>0?`Ahorraste ${eur(s.saved)}. Mira en qué se fue el dinero.`:'Mira en qué se fue el dinero.',`data-a="sum" data-k="${p}"`)}
+  return l;
+}
+// Sin leer: ni visto en la campanita, ni cerrado antes en Inicio.
+function unread(l){
+  const seen=new Set(bellGet().ids||[]),r=seenRen();let sm='';try{sm=localStorage.getItem('orbit-sum')||''}catch(e){}
+  return new Set(l.filter(n=>!seen.has(n.id)&&!(n.id[0]==='s'&&sm>=n.id.slice(2))&&!(n.id[0]==='r'&&r[n.id.slice(2,-11)]===n.id.slice(-10))).map(n=>n.id));
+}
+const newsNew=()=>bellGet().ver!==VER;
+function drawBell(){
+  const b=$('#bell');if(!b||!view)return;const n=unread(notices()).size+(newsNew()?1:0);
+  b.innerHTML=ic(icoBell)+(n?`<i aria-hidden="true">${n>9?'9+':n}</i>`:'');b.setAttribute('aria-label',n?`Avisos, ${n} sin leer`:'Avisos');
+}
+const newsHtml=(r,open)=>`<details class="nw" ${open?'open':''}><summary class="row"><span>Versión ${r.v}</span><small class="mut">${dShort(r.d)} ${r.d.slice(0,4)}</small></summary>${[['nuevo','Nuevo'],['mejor','Mejoras'],['fix','Corregido']].filter(([k])=>r[k]?.length).map(([k,h])=>`<p class="nt ${k}">${h}</p><ul>${r[k].map(x=>`<li>${x}</li>`).join('')}</ul>`).join('')}</details>`;
+function bellSheet(only){
+  const D=$('#sheet'),l=notices(),u=unread(l),fresh=newsNew();if(D.open)shut();
+  const row=n=>`<button type="button" class="mi ${u.has(n.id)?'un':''}" ${n.at} data-n="1"><span class="mic">${ic(SI[n.i])}</span><span class="g"><strong>${n.h}</strong><small class="mut">${n.x}</small></span>${u.has(n.id)?'<span class="sr">Sin leer</span>':''}</button>`;
+  D.innerHTML=`<div class="sumd"><div class="row"><h2 id="shh">${only?'Novedades':'Avisos'}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${only?'':`${l.length?`<div class="mis">${l.map(row).join('')}</div>`:'<p class="fok">Todo al día. No tienes avisos.</p>'}<h3 class="nh">Novedades${fresh?' <span class="tag">Sin leer</span>':''}</h3>`}<div class="nws">${NEWS.map((r,i)=>newsHtml(r,!i&&(only||fresh||!l.length))).join('')}</div></div>`;
+  bellPut({ver:VER,...(only?{}:{ids:l.map(n=>n.id)})});drawBell();D.showModal();D.scrollTop=0;D.querySelector('.x').focus({preventScroll:true});
+}
+const BELL={
+  bnews:()=>bellSheet(true),breload:()=>location.reload(),
+  bhome(){tab='mes';view=cur();render();scrollTo(0,0)},
+  bfix(b){tab='mes';view=st.months[cur()]?cur():view;opened.fx=true;render();const s=`.fxr[data-fid="${CSS.escape(b.dataset.id)}"]`;$(s)?.scrollIntoView({block:'center'});glow(s)}
+};
+// Tras actualizarse avisa una vez. A quien empieza de cero no se le cuentan novedades.
+function tellNews(){
+  if(!keys().length)return bellPut({ver:VER});const g=bellGet();if(g.ver===VER||g.told===VER)return;
+  bellPut({told:VER});toast(`Orbitra se ha actualizado a la versión ${VER}`,()=>bellSheet(true),'Ver novedades',8000);
+}
+// Se publicó una versión con la app abierta: se avisa y la persona decide cuándo recargar.
+async function checkNewer(){
+  try{const v=/v:'([\d.]+)'/.exec(await(await fetch('news.js',{cache:'no-store'})).text())?.[1];if(!v||v===VER||v===newer)return;newer=v;drawBell();if(!$('#sheet').open)toast(`Ya está la versión ${v} de Orbitra`,()=>location.reload(),'Actualizar',12000)}catch(e){}
+}
 function render(){
   const old=shown===tab+view+!!st.draft?heroes():null;
   pickView();const wz=!!st.draft||!view;if(!view&&!st.draft)st.draft={step:0,key:null,...fill(null,null)};
@@ -627,11 +681,13 @@ function render(){
   const tb=(k,v,p)=>`<button data-a="tab" data-t="${k}" ${k===tab?'aria-current="page"':''}>${ic(p)}${v}</button>`;
   $('#nav .wrap').innerHTML=tb('mes','Inicio','<path d="M4 11l8-7 8 7v9H4z"/>')+tb('mov','Historial','<path d="M5 6h14M5 12h14M5 18h9"/>')+(view?`<button class="add" data-a="new">${ic('<path d="M12 5v14M5 12h14"/>')}<span>Añadir</span></button>`:'')+tb('aho','Ahorros','<path d="M4 8h16v11H4zM4 8l11-4v4M16 13.5h.01"/>')+tb('gra','Gráficas','<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>')+tb('aju','Ajustes','<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/>');
   app.innerHTML=(canSave?'':'<p class="note bad" role="alert" style="margin-bottom:16px">Este dispositivo no está guardando los datos. Lo que apuntes se perderá al cerrar.</p>')+(wz&&!pending?wizard():pending?aju():{mes,mov,aho,gra,aju}[tab]());
-  live();showState();shown=tab+view+!!st.draft;if(old)settle(old);
+  $('#hdr').hidden=wz;live();showState();shown=tab+view+!!st.draft;if(old)settle(old);
 }
 document.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,d=st.draft;
+  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,d=st.draft;if(b.dataset.n&&b.classList.contains('mi'))shut();
   if(a==='tab'){const go=tab!==b.dataset.t;tab=b.dataset.t;wkEdit=false;potForm=null;render();scrollTo(0,0);if(go)appear(app)}
+  else if(a==='bell')bellSheet();
+  else if(BELL[a])BELL[a](b);
   else if(a==='tour')tour.open($('#sheet'),shut,st.draft?'Empezar':'Terminar');
   else if(a==='afford')affordSheet();
   else if(a==='affadd'){const {n,src,c}=b.dataset;shut();openSheet(null);if(c)setCat(c,true);$('#amt').value=plain(+n);$(`[name=src][value=${src}]`).checked=true;syncSheet();$('#note').focus()}
@@ -793,9 +849,10 @@ try{const u=JSON.parse(sessionStorage.getItem('orbit-ui'));if(u){if(['mes','mov'
 const quick=new URLSearchParams(location.search).get('nuevo')==='gasto';if(quick)history.replaceState(null,'',location.pathname+location.hash);
 const msg=drive.back();
 render();if(quick&&!st.draft){const c=canEarly(st,today())||cur();if(st.months[c]){view=c;tab='mes';render();openSheet(null)}else toast('Prepara primero '+mName(c)+' para apuntar gastos.')}
-if(msg)toast(msg);
+if(msg)toast(msg);else if(!quick)tellNews();
 drive.sync();
 bankBack();document.addEventListener('visibilitychange',()=>{if(!document.hidden)bankBack()});setInterval(()=>{if(!document.hidden)bank.wake()},6e5);
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+let lookAt=Date.now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lookAt>36e5){lookAt=Date.now();checkNewer()}});
 }
