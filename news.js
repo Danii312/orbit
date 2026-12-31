@@ -2,7 +2,7 @@
 // En cada actualización se añade una entrada arriba. nuevo: funciones; mejor: mejoras; fix: errores corregidos.
 const NEWS=[
   {v:'2.19',d:'2026-12-31',
-   mejor:['En el ordenador el registro en Enable Banking es igual que en el móvil: un solo enlace que se copia solo. Sustituye al botón «Rellenar con Orbitra», que fallaba.','Los pasos de Enable Banking avisan de que hay que elegir Production, porque viene marcado Sandbox.'],
+   mejor:['Registrarte en Enable Banking va ahora paso a paso: una sola acción en cada pantalla, con un dibujo de lo que hay que pulsar.','En el ordenador se hace igual que en el móvil. Sustituye al botón «Rellenar con Orbitra», que fallaba.'],
    fix:['Al elegir el archivo .pem, el resultado sale justo debajo del botón. Antes podía quedar fuera de la vista.','Ya puedes volver a elegir el mismo archivo si algo falla.']},
   {v:'2.18',d:'2026-12-31',
    nuevo:['En el ordenador, un botón rellena por ti el formulario de Enable Banking al conectar tu banco.'],
