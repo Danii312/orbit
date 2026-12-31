@@ -308,7 +308,7 @@ function setCarry(k,v){
 }
 // ---- Banco: saldo, movimientos nuevos y conexión. ----
 const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<2?'ahora mismo':m<60?`hace ${m} minutos`:m<120?'hace 1 hora':m<1440?`hace ${Math.floor(m/60)} horas`:m<2880?'hace 1 día':`hace ${Math.floor(m/1440)} días`};
-const bankErr=e=>({permiso:'El permiso del banco ha caducado. Renuévalo para seguir viendo tus movimientos.',limite:'El banco no permite más consultas por hoy. Se volverá a intentar solo.',puente:'La conexión con los bancos no responde ahora mismo. Inténtalo dentro de un rato.',red:'Sin conexión.',datos:'Enable Banking no reconoce esos datos. Revisa el archivo y el ID.',vuelta:'En «Allowed redirect URLs» falta la dirección de Orbitra. Cópiala de aquí y añádela en Enable Banking.',activar:'Falta activar la aplicación en Enable Banking con «Activate by linking accounts».',sitio:'La respuesta no lleva a Enable Banking. Por seguridad no se ha abierto.'})[e]||(/^banco/.test(e)?'El banco ha respondido con un error. '+esc(e.replace(/^banco ?/,'')):esc(e));
+const bankErr=e=>({permiso:'El permiso del banco ha caducado. Renuévalo para seguir viendo tus movimientos.',limite:'El banco no permite más consultas por hoy. Se volverá a intentar solo.',puente:'La conexión con los bancos no responde ahora mismo. Inténtalo dentro de un rato.',red:'Sin conexión.',datos:'Enable Banking no reconoce esos datos. Revisa el archivo y el ID.',vuelta:'En «Allowed redirect URLs» falta la dirección de Orbitra. Cópiala de aquí y añádela en Enable Banking.',activar:'Falta activar la aplicación en Enable Banking con «Activate by linking accounts».',prueba:'Esa aplicación es de tipo «Sandbox», que solo sirve para pruebas. Crea otra de tipo «Production» en Enable Banking.',hora:'La hora de este dispositivo no es correcta. Ponla en automático y vuelve a intentarlo.',caido:'El banco no responde ahora mismo. Inténtalo dentro de un rato.',periodo:'El banco no da movimientos de esas fechas.',sitio:'La respuesta no lleva a Enable Banking. Por seguridad no se ha abierto.'})[e]||(/^banco/.test(e)?'El banco ha respondido con un error. '+esc(e.replace(/^banco ?/,'')):esc(e));
 // Se empieza por el primer día del mes en curso, cuando ya está preparado.
 const bankFrom=()=>{const c=cur(),t=today();if(!bank.S.from&&st.months[c])bank.keep({from:startOf(st,c)<t?startOf(st,c):t});return bank.S.from||t};
 const news=()=>bankNew(st,bank.list,bankFrom());
@@ -421,7 +421,7 @@ async function bankReady(quiet){
   if(!quiet&&!bank.S.err)toast('Banco conectado');
 }
 // Vuelta desde la página del banco.
-const BKBACK={otro:'Ese permiso no se pidió en este navegador o ha caducado. Vuelve a intentarlo desde aquí.',negado:'El banco no ha dado el permiso. Puedes volver a intentarlo.',cuentas:'El banco no ha compartido ninguna cuenta. Enlázala en Enable Banking con «Activate by linking accounts».'};
+const BKBACK={fuera:'Has vuelto en otro navegador. Abre Orbitra donde empezaste y pulsa otra vez «Abrir mi banco».',otro:'Ese permiso no se pidió en este navegador o ha caducado. Vuelve a intentarlo desde aquí.',negado:'El banco no ha dado el permiso. Puedes volver a intentarlo.',cuentas:'El banco no ha compartido ninguna cuenta. Enlázala en Enable Banking con «Activate by linking accounts».'};
 async function bankBack(){
   const r=await bank.back();if(r===null){linkBank();return bank.wake()}
   if(r===''){st.link=bank.share;bank.keep({sync:1});save();return bankReady()}

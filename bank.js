@@ -15,11 +15,11 @@ function bankNote(t) {
   if (s === s.toUpperCase()) s = s.toLowerCase().replace(/(^|[\s.\-/&])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
   return s.slice(0, 60).trim();
 }
-// Lista con {id, date, amount, inc, note}. Dos cargos iguales el mismo día se distinguen por su orden.
+// Lista con {id, date, amount, inc, note}. No se usa la referencia del banco porque puede faltar, repetirse o cambiar. Dos cargos iguales el mismo día se distinguen por su orden.
 function bankList(mov) {
   const n = {};
   return (mov || []).filter(t => /^\d{4}-\d\d-\d\d$/.test(t.d) && Number.isSafeInteger(t.a) && t.a > 0).map(t => {
-    const k = [t.c, t.d, t.e, t.a, t.r || t.n + '|' + t.x].join('|'), i = n[k] = (n[k] || 0) + 1;
+    const k = [t.c, t.d, t.e, t.a, t.n, t.x].join('|'), i = n[k] = (n[k] || 0) + 1;
     return { id: shortHash(k + '|' + i), date: t.d, amount: t.a, inc: !!t.e, note: bankNote(t) };
   });
 }
@@ -54,10 +54,10 @@ function createBank(h) {
   let S = {}, list = null, running = false, busy = false; const load = () => { try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; } if (S.url) S = {}; list = null; }; load();
   const keep = o => { S = { ...S, ...o }; list = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), txt = o => new TextEncoder().encode(typeof o === 'string' ? o : JSON.stringify(o));
-  // Pase de cinco minutos firmado con la clave de la persona: la clave nunca sale en la petición.
+  // Pase de media hora firmado con la clave de la persona: la clave nunca sale en la petición. Admite un reloj algo desajustado.
   async function pass({ app, key }) {
     let k; try { k = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(key), c => c.charCodeAt(0)), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']); } catch (e) { throw Error('datos'); }
-    const now = Math.floor(Date.now() / 1000), t = b64(txt({ typ: 'JWT', alg: 'RS256', kid: app })) + '.' + b64(txt({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat: now - 30, exp: now + 300 }));
+    const now = Math.floor(Date.now() / 1000), t = b64(txt({ typ: 'JWT', alg: 'RS256', kid: app })) + '.' + b64(txt({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat: now - 600, exp: now + 1800 }));
     return t + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k, txt(t)));
   }
   async function api(method, path, body, who = S) {
@@ -66,9 +66,14 @@ function createBank(h) {
     catch (e) { throw Error(navigator.onLine ? 'puente' : 'red'); } finally { clearTimeout(to); }
     let o = {}; try { o = JSON.parse(t); } catch (e) {}
     if (r.ok) return o;
-    if (r.status === 429) throw Error('limite');
-    if (/SESSION|CONSENT|EXPIRED|REVOKED/i.test(t) && /^\/accounts/.test(path)) throw Error('permiso');
+    const code = typeof o.error === 'string' ? o.error : '', msg = String(o.message || '');
+    if (r.status === 429 || /RATE_LIMIT/.test(code)) throw Error('limite');
+    if (code === 'WRONG_TRANSACTIONS_PERIOD') throw Error('periodo');
+    if (/^\/accounts/.test(path) && /SESSION|CONSENT|EXPIRED|REVOKED/i.test(code || msg) && r.status < 500) throw Error('permiso');
+    if (r.status === 401 && /\b(iat|exp|nbf)\b|not yet valid|token.*expired/i.test(msg)) throw Error('hora');
+    if (/not active|inactive/i.test(msg) && r.status < 500) throw Error('activar');
     if (r.status === 401 || r.status === 403 && path === '/application') throw Error('datos');
+    if (r.status >= 500 || r.status === 408) throw Error('caido');
     throw Error('banco ' + r.status + (o.message ? ': ' + String(o.message).slice(0, 200) : ''));
   }
   // Guarda la clave si Enable Banking la reconoce.
@@ -76,6 +81,7 @@ function createBank(h) {
     const key = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''); if (!APP.test(app) || key.length < 800 || /ENCRYPTED|RSA PRIVATE/.test(pem)) throw Error('datos');
     const r = await api('GET', '/application', null, { app, key });
     if (Array.isArray(r.redirect_urls) && !r.redirect_urls.includes(HERE)) throw Error('vuelta');
+    if (r.environment && r.environment !== 'PRODUCTION') throw Error('prueba');
     if (r.active === false) throw Error('activar');
     keep({ app, key });
   }
@@ -91,37 +97,52 @@ function createBank(h) {
   async function back() {
     const p = new URLSearchParams(location.search), w = S.wait; if (!p.has('state') || !(p.has('code') || p.has('error'))) return null;
     history.replaceState(null, '', HERE);
+    if (!w && S.on) return null; // página antigua recargada
+    if (!S.key) return 'fuera';
     if (!w || p.get('state') !== w.state || Date.now() - w.t > 36e5) return 'otro';
     keep({ wait: null }); if (p.has('error')) return 'negado';
     busy = true;
     try {
-      const r = await api('POST', '/sessions', { code: p.get('code') }), acc = (r.accounts || []).filter(a => a.uid).map(a => ({ u: String(a.uid), h: String(a.identification_hash || a.uid).slice(0, 12) }));
+      const r = await api('POST', '/sessions', { code: p.get('code') }), acc = (r.accounts || []).filter((a, i, l) => a.uid && a.cash_account_type !== 'LOAN' && l.findIndex(b => b.uid === a.uid) === i).map(a => ({ u: String(a.uid), h: String(a.identification_hash || a.uid).slice(0, 12), ...(['CARD', 'SVGS'].includes(a.cash_account_type) ? { y: a.cash_account_type } : {}) }));
       if (!acc.length) return 'cuentas';
-      const old = S.ses; keep({ on: 1, err: '', ses: { id: r.session_id, until: (r.access || {}).valid_until || w.until, bank: w.bank, acc }, want: w.bank, at: 0, tried: 0 });
-      if (old && old.id !== r.session_id) api('DELETE', '/sessions/' + old.id).catch(() => {});
+      keep({ on: 1, err: '', ses: { id: r.session_id, until: (r.access || {}).valid_until || w.until, bank: w.bank, acc }, want: w.bank, at: 0, tried: 0 });
       return '';
     } catch (e) { return e.message; } finally { busy = false; }
   }
+  // Una cuenta: su saldo y sus movimientos. Si el banco falla en una parte, se aprovecha la otra.
+  async function account(c, since, today) {
+    const out = { err: '', bal: null, mov: null }, note = e => { if (!out.err || e.message === 'permiso') out.err = e.message; };
+    await Promise.all([(async () => {
+      const bs = [].concat((await api('GET', `/accounts/${c.u}/balances`)).balances || []).filter(b => b?.balance_amount?.currency === 'EUR' && isFinite(b.balance_amount.amount));
+      const b = ['ITAV', 'CLAV', 'ITBD', 'CLBD', 'XPCD'].map(t => bs.find(b => b.balance_type === t)).find(Boolean) || bs[0]; if (b) out.bal = Math.round(+b.balance_amount.amount * 100);
+    })().catch(note), (async () => {
+      const mov = [], url = `/accounts/${c.u}/transactions?date_from=${since}`; let more = '';
+      for (let i = 0, k = ''; i < 30; i++) {
+        const page = () => api('GET', url + more + (k ? '&continuation_key=' + encodeURIComponent(k) : ''));
+        let r; try { r = await page(); } catch (e) { if (e.message !== 'periodo' || more) throw e; more = '&strategy=longest'; r = await page(); } // el banco no llega tan atrás: lo que tenga
+        for (const t of r.transactions || []) {
+          const m = t.transaction_amount || {}, n = +m.amount, way = t.credit_debit_indicator, inc = way ? way === 'CRDT' : n > 0, d = String(t.transaction_date || t.booking_date || t.value_date || '').slice(0, 10);
+          if (m.currency !== 'EUR' || t.status && t.status !== 'BOOK' || d < since || d > today) continue; // sin pendientes ni fechas futuras
+          mov.push({ c: c.h, d, a: Math.round(Math.abs(n) * 100), e: inc ? 1 : 0, n: String((inc ? t.debtor : t.creditor)?.name || '').slice(0, 80), x: ([].concat(t.remittance_information || []).join(' ').trim() || String(t.bank_transaction_code?.description || '')).slice(0, 140) });
+        }
+        if (!r.continuation_key || r.continuation_key === k) break; k = r.continuation_key;
+      }
+      out.mov = mov;
+    })().catch(note)]);
+    return out;
+  }
   async function read() {
     if (!S.on || running || !navigator.onLine) return; running = true; h.changed();
-    const t = h.today(), from = S.from || t.slice(0, 8) + '01', min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60)), since = from > min ? from : min, ses = S.ses;
+    const t = h.today(), from = S.from || t.slice(0, 8) + '01', min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60)), since = from > min ? from : min, ses = S.ses, old = S.bals || {};
     try {
       if (Date.parse(ses.until) < Date.now()) throw Error('permiso');
-      let bal = null; const mov = [];
-      await Promise.all(ses.acc.map(async c => {
-        const bs = ((await api('GET', `/accounts/${c.u}/balances`)).balances || []).filter(b => b.balance_amount?.currency === 'EUR'), b = ['ITAV', 'CLAV', 'ITBD', 'CLBD', 'XPCD'].map(t => bs.find(b => b.balance_type === t)).find(Boolean) || bs[0];
-        if (b) bal += Math.round(+b.balance_amount.amount * 100);
-        for (let i = 0, k = ''; i < 30; i++) {
-          const r = await api('GET', `/accounts/${c.u}/transactions?date_from=${since}` + (k ? '&continuation_key=' + encodeURIComponent(k) : ''));
-          for (const t of r.transactions || []) {
-            const m = t.transaction_amount || {}, inc = t.credit_debit_indicator === 'CRDT', who = inc ? t.debtor : t.creditor;
-            if (m.currency !== 'EUR' || t.status && t.status !== 'BOOK') continue;
-            mov.push({ c: c.h, d: t.transaction_date || t.booking_date || t.value_date, a: Math.round(Math.abs(+m.amount) * 100), e: inc ? 1 : 0, r: t.entry_reference || '', n: String(who?.name || '').slice(0, 80), x: (t.remittance_information || []).join(' ').slice(0, 140) });
-          }
-          k = r.continuation_key; if (!k) break;
-        }
-      }));
-      if (S.ses?.id === ses.id) keep({ at: Date.now(), bal, mov, err: '' });
+      const all = await Promise.all(ses.acc.map(c => account(c, since, t))), bad = all.find(r => r.err === 'permiso') || all.find(r => r.err);
+      if (S.ses?.id !== ses.id) return;
+      if (bad && (bad.err === 'permiso' || all.every(r => r.bal === null && !r.mov))) throw Error(bad.err);
+      // Lo que no ha llegado se queda como estaba. Una tarjeta trae movimientos, pero no suma al saldo.
+      const bals = {}, mov = []; ses.acc.forEach((c, i) => { const r = all[i], b = r.bal ?? old[c.h]; if (b != null) bals[c.h] = b; mov.push(...(r.mov || (S.mov || []).filter(m => m.c === c.h))); });
+      const main = ses.acc.filter(c => !c.y && bals[c.h] != null), sum = main.length ? main : ses.acc.filter(c => bals[c.h] != null);
+      keep({ at: Date.now(), bals, bal: sum.length ? sum.reduce((n, c) => n + bals[c.h], 0) : null, mov, err: bad ? bad.err : '', tried: Date.now() });
     } catch (e) { if (S.ses?.id === ses.id) keep({ err: e.message, tried: Date.now() }); } finally { running = false; h.changed(); }
   }
   return {
