@@ -3,7 +3,7 @@
 const NEWS=[
   {v:'2.18',d:'2026-12-31',
    nuevo:['En el ordenador, un botón rellena por ti el formulario de Enable Banking al conectar tu banco.'],
-   mejor:['Si usas Google Drive, Orbitra te dice con qué correo registrarte y te lo deja listo para copiar.']},
+   mejor:['En el móvil, registrarte en Enable Banking pide copiar un solo enlace, y se copia al abrir su web.','Si usas Google Drive, Orbitra te dice con qué correo registrarte.']},
   {v:'2.17',d:'2026-12-31',
    nuevo:['Conectar el banco ya no pide copiar ningún código: eliges tu banco, te registras en Enable Banking, eliges un archivo y das permiso.'],
    mejor:['Al terminar en tu banco vuelves directamente a Orbitra.','Si algo falla al conectar, Orbitra te dice qué falta y dónde.']},
