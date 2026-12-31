@@ -2,7 +2,7 @@
 // En cada actualización se añade una entrada arriba. nuevo: funciones; mejor: mejoras; fix: errores corregidos.
 const NEWS=[
   {v:'2.21',d:'2026-12-31',
-   mejor:['Al volver de tu banco, Orbitra comprueba sola si ya está enlazado y pasa al último paso.'],
+   mejor:['La conexión con el banco queda marcada «En pruebas»: con algunos bancos todavía falla al enlazar. Orbitra funciona igual sin ella.','Al volver de tu banco, Orbitra comprueba sola si ya está enlazado y pasa al último paso.'],
    fix:['El botón «Ya está enlazado» podía parecer que no hacía nada. Ahora la respuesta sale justo debajo y te dice qué falta.']},
   {v:'2.20',d:'2026-12-31',
    nuevo:['Conectar el banco ya no pide rellenar el formulario de Enable Banking ni elegir un archivo: pegas el enlace que te llega al correo y Orbitra hace el resto.'],

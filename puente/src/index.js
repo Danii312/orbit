@@ -34,9 +34,7 @@ export default {
         let o; try { o = alta(JSON.parse(cuerpo) || {}, env); } catch (e) {}
         if (!o) return di(400, 'datos');
         const r = await fetch(WEB + o[0], { method: 'POST', redirect: 'manual', headers: { Authorization: llave, 'Content-Type': o[1] }, body: o[2] });
-        // Solo se dice si su web esperaba dejar una cookie en el navegador: ayuda a saber por qué no se completa un enlace.
-        if (r.headers.has('set-cookie')) h['X-Galleta'] = '1';
-        return new Response(r.body, { status: r.status, headers: { ...h, 'Access-Control-Expose-Headers': 'X-Galleta', 'Content-Type': 'application/json' } });
+        return new Response(r.body, { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
       }
       const r = await fetch(API + u.pathname + u.search, { method: q.method, redirect: 'manual', headers: { Authorization: llave, ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) }, body: cuerpo });
       return new Response(r.status === 204 ? null : r.body, { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
