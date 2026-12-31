@@ -1,6 +1,9 @@
 // ---- Novedades: qué cambia en cada versión, de la más nueva a la más antigua. ----
 // En cada actualización se añade una entrada arriba. nuevo: funciones; mejor: mejoras; fix: errores corregidos.
 const NEWS=[
+  {v:'2.19',d:'2026-12-31',
+   mejor:['En el ordenador el registro en Enable Banking es igual que en el móvil: un solo enlace que se copia solo. Sustituye al botón «Rellenar con Orbitra», que fallaba.','Los pasos de Enable Banking avisan de que hay que elegir Production, porque viene marcado Sandbox.'],
+   fix:['Al elegir el archivo .pem, el resultado sale justo debajo del botón. Antes podía quedar fuera de la vista.','Ya puedes volver a elegir el mismo archivo si algo falla.']},
   {v:'2.18',d:'2026-12-31',
    nuevo:['En el ordenador, un botón rellena por ti el formulario de Enable Banking al conectar tu banco.'],
    mejor:['En el móvil, registrarte en Enable Banking pide copiar un solo enlace, y se copia al abrir su web.','Si usas Google Drive, Orbitra te dice con qué correo registrarte.']},
