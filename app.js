@@ -34,10 +34,10 @@ const busy=()=>!!st.draft&&st.draft.step>0||$('#sheet').open||!!document.activeE
 // Llegan cambios de otro dispositivo
 function applyRec(n){
   const d=st.draft,had=keys().length;rec={...n};st=unflat(rec);st.draft=d&&!had&&keys().length?null:d;store();
-  $('#toast').hidden=true;if(busy()){late=true;return}render();
+  if(linkBank()&&bank.S.wait)bankBack();$('#toast').hidden=true;if(busy()){late=true;return}render();
 }
 setInterval(()=>{if(late&&!busy()){late=false;render()}},1500);
-addEventListener('storage',e=>{if(e.key===KEY){loadLocal();$('#toast').hidden=true;if(busy())late=true;else render()}});
+addEventListener('storage',e=>{if(e.key==='orbit-bank'){bank.fresh();if($('#bkform')&&bank.S.url)connectSheet();else if(!busy())render()}if(e.key===KEY){loadLocal();$('#toast').hidden=true;if(busy())late=true;else render()}});
 const STATE={ok:'Guardado en Drive',busy:'Sincronizando…',pending:'Pendiente de subir',offline:'Sin conexión',auth:'Reconectar con Google',bad:'Archivo de Drive ilegible',api:'Falta activar Drive API'};
 function showState(){drawBell();const cs=$('#calst');if(cs)cs.textContent=calState();const b=$('#syn');if(b){b.textContent=STATE[drive.state]||'';b.dataset.s=drive.state;b.hidden=!drive.on}const n=$('#synn');if(n)n.textContent=STATE[drive.state]||'';const m=$('#synm');if(m&&drive.email)m.textContent=' con '+drive.email}
 function chooseData(){return new Promise(ok=>{const D=$('#sheet');D.innerHTML=`<div style="display:grid;gap:12px"><h2 id="shh">Hay datos en los dos sitios</h2><p>Este dispositivo tiene datos y tu Drive también. ¿Qué quieres hacer?</p><button class="pri" data-c="drive">Usar los de Drive</button><button data-c="join">Juntar los dos</button><button class="txt" data-c="">Cancelar la conexión</button><small class="mut">«Usar los de Drive» sustituye lo que hay en este dispositivo.</small></div>`;
@@ -78,7 +78,7 @@ function welcome(){
   return `<div class="wz"><h1>Te damos la bienvenida a Orbitra</h1><p class="mut">Reparte tu nómina, apunta tus gastos y mira cómo crecen tus ahorros.</p>
   <button class="pri" data-a="begin">Empezar</button><button data-a="tour">Ver cómo funciona en un minuto</button>
   <div class="wls"><h2>Conecta lo que quieras</h2><p class="mut"><small>Todo es opcional. Si no conectas nada, tus datos se quedan solo en este dispositivo. Puedes cambiarlo cuando quieras en Ajustes.</small></p>
-  ${drive.ready?row('cloud','Google Drive','Copia en tu nube y en todos tus dispositivos.','data-a="glogin"',drive.on)+row('cal','Google Calendar','Avisos antes de cada pago.','data-a="gcal"',drive.cal):''}${row('bank','Mi banco','Tu saldo y tus movimientos. Mejor desde el PC.','data-a="bkset"',bank.on)}</div>${drive.on?'<p class="mut" id="synn" role="status"></p>':''}
+  ${drive.ready?row('cloud','Google Drive','Copia en tu nube y en todos tus dispositivos.','data-a="glogin"',drive.on)+row('cal','Google Calendar','Avisos antes de cada pago.','data-a="gcal"',drive.cal):''}${row('bank','Mi banco','Tu saldo y tus movimientos. Eliges el tuyo y te guiamos.','data-a="bkset"',bank.on)}</div>${drive.on?'<p class="mut" id="synn" role="status"></p>':''}
   <label>¿Tienes una copia? Restáurala<input type="file" id="imp" accept=".json,application/json"></label><p class="mut"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no mueve dinero y no pide contraseñas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p></div>`;
 }
 function wizard(){
@@ -349,20 +349,21 @@ function bankPut(t,v){
 function bankDo(l,txt){const u=l.map(([t,v])=>bankPut(t,v));bkUndo={txt,go:()=>u.reverse().forEach(f=>f())};save();drawBank();render()}
 // Retira el permiso y olvida el banco en este dispositivo. Devuelve si el puente ha confirmado que lo ha borrado.
 const BKLEFT='Orbitra ya no tiene tu banco, pero no se ha podido avisar al puente. Borra el puente en Google Apps Script para retirar el permiso.';
-async function dropBank(){let ok=true;if(bank.S.url)try{await bank.call('borrar')}catch(e){ok=false}bank.off();return ok}
+async function dropBank(){let ok=true;if(bank.S.url)try{await bank.call('borrar')}catch(e){ok=false}bank.off();delete st.link;save();return ok}
 const BANK={
-  bkopen:()=>bankSheet(),bkread:()=>bank.read(true),bkset(){bank.S.banks&&bank.keep({banks:null});connectSheet()},
+  bkopen:()=>bankSheet(),bkread:()=>bank.read(true),bkset(){bank.keep({banks:null,other:0});connectSheet()},
   bk(b){const t=bkList().find(t=>t.id===b.dataset.id),v=b.dataset.v;if(!t)return drawBank();if(v==='new'){bkOther[t.id]=1;return drawBank()}
     bankDo([[t,v]],`${t.note}: ${({no:'no se cuenta',same:'ya estaba apuntado',fixed:'gasto fijo pagado'})[v]||(t.inc?`a ${WHERE[v].toLowerCase()}`:whereOf(monthOf(st,t.date) in st.months?monthOf(st,t.date):cur(),v).toLowerCase())}`)},
   bkall(){const l=bkList().filter(t=>t.sug&&t.ready).map(t=>[t,t.sug]);bankDo(l,`${l.length} movimientos revisados`)},
   bkundo(){bkUndo?.go();bkUndo=null;save();drawBank();render()},
-  async bkcode(){try{await navigator.clipboard.writeText(bank.code());bkSay('Código copiado. Pégalo en tu puente.')}catch(e){bkSay('No se ha podido copiar. Prueba en el PC.')}},
-  async bkdir(){try{await navigator.clipboard.writeText(bank.S.url);bkSay('Dirección copiada.')}catch(e){bkSay(bank.S.url)}},
+  async bkcode(){try{await navigator.clipboard.writeText(bank.code())}catch(e){return bkSay('No se ha podido copiar. Prueba en el PC.')}bkSay('Código copiado. Pégalo en la página de Google.');const a=document.createElement('a');a.href='https://script.google.com/home/projects/create';a.target='_blank';a.rel='noopener';a.click()},
+  bkpick(b){const S=bank.S;bank.keep({want:b.dataset.b,step:S.url?S.sync?3:2:1});connectSheet()},bkall2(){bkAll=true;drawBanks()},bkother(){bank.keep({other:1});connectSheet()},
+  async bkcp(b){try{await navigator.clipboard.writeText(b.dataset.v);document.querySelectorAll('.cpy button').forEach(x=>x.textContent='Copiar');b.textContent='Copiado'}catch(e){bkSay('No se ha podido copiar. Selecciónalo con el dedo o el ratón.')}},
   async bkshare(){try{await navigator.clipboard.writeText(bank.share);bkTell('Enlace copiado. Es como una llave: pégalo solo en tu otro dispositivo y no se lo mandes a nadie')}catch(e){bkTell('No se ha podido copiar')}},
   bkoff(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sí, desconectar';return toast('Se borrará la conexión en todos tus dispositivos. Lo que ya apuntaste se queda.')}dropBank().then(ok=>{render();toast(ok?'Banco desconectado. También puedes borrar el puente en Google Apps Script':BKLEFT,null,'',12000)})},
-  bkback(){bank.keep({step:Math.max(1,(bank.S.step||1)-1)});connectSheet()},
-  async bkbanks(){await bkTry(async()=>{const l=(await bank.call('bancos')).bancos.filter(b=>b.n&&!/^mock/i.test(b.n));bank.keep({banks:l.sort((a,b)=>a.n.localeCompare(b.n,'es'))});connectSheet()})},
-  async bkgo(e){const n=e.dataset.b,b=bank.S.banks.find(b=>b.n===n);await bkTry(async()=>{const r=await bank.call('permiso',{banco:n,max:b.m,dir:bank.S.url,volver:location.origin+location.pathname});if(!/^https:\/\/([a-z0-9-]+\.)*enablebanking\.com\//.test(r.url))throw Error('sitio');bank.keep({wait:1});location.assign(r.url)})}
+  bkback(){bank.keep({step:Math.max(0,bkStep()-1)});connectSheet()},
+  async bkbanks(){await bkTry(async()=>{await bankLoad();connectSheet()})},
+  async bkgo(e){const b=bank.S.banks.find(b=>b.n===e.dataset.b);if(b){bank.keep({want:b.n});await bkTry(()=>bankGo(b))}}
 };
 const calState=()=>({api:'Falta activar Google Calendar API en el proyecto de Google.',auth:'Google ya no da permiso. Desactívalo y actívalo otra vez.',red:'No se ha podido actualizar. Se volverá a intentar solo.'})[drive.calErr]||(drive.cal?`Te avisa a las 10:00, dos días antes de cada pago con fecha. ${(n=>n===1?'Ahora hay 1 aviso.':`Ahora hay ${n} avisos.`)(calEvents(st,today(),eur).length)}`:'');
 const calSet=()=>drive.cal?`<p id="calst">${calState()}</p><button data-a="caloff">Desactivar</button>`:`<p>Te avisa dos días antes de cada suscripción o pago con fecha.</p><p class="mut"><small>Crea un calendario llamado «Orbitra» en Google Calendar y solo puede ver ese.${drive.on?'':' También se conectará Google Drive.'}</small></p><button class="pri" data-a="gcal">Activar avisos</button>`;
@@ -370,34 +371,66 @@ const bankSet=()=>bank.on?`<p>Conectado a ${esc(bank.S.bank||'tu banco')}${bank.
 const bkTell=m=>$('#sheet').open?bkSay(m):toast(m);
 const bkSay=m=>{const e=$('#err');if(e){e.textContent=m;e.className='note'}};
 async function bkTry(f){const D=$('#sheet'),bs=[...D.querySelectorAll('button:not(.x)')];bs.forEach(b=>b.disabled=true);bkSay('Un momento…');try{await f()}catch(e){const n=$('#err');if(n){n.className='bad';n.innerHTML=bankErr(e.message)}}bs.forEach(b=>b.disabled=false)}
-// Conectar en tres pasos: el puente, Enable Banking y el permiso del banco.
-function connectSheet(){
-  const D=$('#sheet'),B=bank.S,s=B.on?3:B.step||1,go=(u,t)=>`<a class="btn" href="${u}" target="_blank" rel="noopener">${t}</a>`;
-  const P=[
-   ()=>`<p><strong>1. Crea tu puente privado.</strong> Es un pequeño programa en tu cuenta de Google que guarda la clave. Se hace una vez y es mejor en el PC. Después usas todo desde el móvil.</p><p class="mut"><small>Funciona con imagin, CaixaBank, BBVA, Santander, Sabadell, Bankinter, Kutxabank, Unicaja y otros. En el último paso eliges el tuyo en la lista completa.</small></p><ol><li>Copia el código y abre Google Apps Script.</li><li>Borra lo que haya, pega el código y guarda.</li><li>Pulsa <b>Implementar</b>, <b>Nueva implementación</b> y elige <b>Aplicación web</b>.</li><li>En «Ejecutar como» elige <b>Yo</b>, y en «Quién tiene acceso», <b>Cualquier persona</b>.</li><li>Copia la dirección que acaba en <b>/exec</b> y pégala aquí.</li></ol><div class="btns"><button type="button" data-a="bkcode">Copiar código</button>${go('https://script.google.com/home/projects/create','Abrir Google Apps Script')}</div><label for="bkurl">Dirección del puente, o enlace de tu otro dispositivo<input id="bkurl" autocomplete="off" value="${esc(B.url||'')}"></label><p class="mut"><small>Pega solo lo que hayas creado tú. Si alguien te manda un enlace para ponerlo aquí, no lo uses.</small></p><button class="pri">Comprobar</button>`,
-   ()=>`<p><strong>2. Date de alta en Enable Banking.</strong> Es la empresa que lee el banco por ti.</p><ol><li>Crea una cuenta y entra en <b>API applications</b>.</li><li>Añade una aplicación de tipo <b>Production</b>. En «Redirect URLs» pega la dirección de tu puente.</li><li>Al registrarla se descarga un archivo <b>.pem</b>. No se lo mandes a nadie.</li><li>Pulsa <b>Activate by linking accounts</b> y enlaza tu cuenta del banco. Si falla en el PC, hazlo desde el móvil.</li></ol><div class="btns"><button type="button" data-a="bkdir">Copiar dirección del puente</button>${go('https://enablebanking.com/sign-in/','Abrir Enable Banking')}</div><label for="bkapp">ID de la aplicación<input id="bkapp" autocomplete="off"></label><label for="bkpem">Archivo .pem<input type="file" id="bkpem" accept=".pem,.key,.txt"></label><p class="mut"><small>El archivo va directo a tu puente. Orbitra no lo guarda.</small></p><button class="pri">Guardar</button>`,
-   ()=>`<p><strong>${B.on?'Renueva el permiso.':'3. Da permiso en tu banco.'}</strong> Se abrirá la página de tu banco. Con imagin, hazlo mejor desde el móvil.</p>${B.banks?`<label for="bkq">Busca tu banco<input id="bkq" type="search" autocomplete="off" placeholder="${esc(B.bank||'imagin')}"></label><div class="bks" id="bks"></div><p class="mut"><small>${B.banks.length} bancos disponibles ahora mismo.</small></p>`:'<button type="button" class="pri" data-a="bkbanks">Ver la lista de bancos</button>'}${B.on?'':'<button type="button" data-a="bkshare">Copiar enlace para seguir en el móvil</button>'}`];
-  if(D.open)shut();
-  D.innerHTML=`<form id="bkform" class="bkw" data-s="${s}"><div class="row"><h2 id="shh">Conectar mi banco</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${B.on?'':`<div class="steps" role="img" aria-label="Paso ${s} de 3">${[1,2,3].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div>`}${P[s-1]()}<p id="err" role="status"></p>${s>1&&!B.on?'<button type="button" class="txt" data-a="bkback">Paso anterior</button>':''}</form>`;
-  drawBanks();D.showModal();D.querySelector('.x').focus({preventScroll:true});if(s===3&&!B.banks)BANK.bkbanks();
-}
+// Conectar: elegir el banco, crear el puente, darse de alta en Enable Banking y dar permiso.
+// Cada paso sigue solo en cuanto tiene lo que necesita.
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-function drawBanks(){const D=$('#bks');if(!D)return;const q=fold($('#bkq').value.trim()),me=bank.S.bank,l=bank.S.banks.filter(b=>fold(b.n).includes(q)).sort((a,b)=>(b.n===me)-(a.n===me));
-  D.innerHTML=l.map(b=>`<button type="button" data-a="bkgo" data-b="${esc(b.n)}">${esc(b.n)}</button>`).join('')||'<p class="mut"><small>No está en la lista. Puedes seguir usando Orbitra sin conectar el banco.</small></p>'}
+const bkStep=()=>{const B=bank.S;return B.on?3:B.step??(B.want||B.url?1:0)};
+const bkLive=n=>n&&(bank.S.banks||[]).find(b=>bankKey(b.n)===bankKey(n));
+const bkLogo=n=>{const t=TOPBANKS.find(b=>bankKey(b[0])===bankKey(n));return`<i class="bl" style="background:${t?t[2]:'#4d4a63'}" aria-hidden="true">${t?t[1]:esc(n.replace(/^(banco|caja rural|caixa rural)( de)? /i,'')[0].toUpperCase())}</i>`};
+function connectSheet(){
+  const D=$('#sheet'),B=bank.S,s=bkStep(),me=B.want||B.bank||'',live=bkLive(me);
+  const field=(k,t,v)=>`<div class="cpy row"><span class="g"><small class="mut">${t}</small><b>${esc(v)}</b></span><button type="button" data-a="bkcp" data-v="${esc(v)}" aria-label="Copiar ${t}">Copiar</button></div>`;
+  const here=location.origin+location.pathname.replace(/index\.html$/,''),pick=`<label for="bkq">Busca tu banco<input id="bkq" type="search" autocomplete="off" placeholder="Nombre del banco"></label><div class="bks" id="bks"></div>`;
+  const P=[
+   ()=>`<p>Elige tu banco. Orbitra solo podrá leer: no puede mover dinero ni ve tu contraseña.</p>${pick}<details class="mdet"><summary>Ya lo conecté en otro dispositivo</summary><p class="mut"><small>Si usas Google Drive en los dos, se conecta solo. Si no, pega aquí el enlace que copiaste en Ajustes. No pegues nunca uno que te haya mandado otra persona.</small></p><label for="bkurl">Enlace<input id="bkurl" autocomplete="off"></label><button class="pri">Conectar</button></details>`,
+   ()=>`<p><strong>Crea tu puente privado.</strong> Es un programa en tu cuenta de Google que guarda la clave. Solo se hace una vez y es más cómodo en el PC.</p><button type="button" class="pri" data-a="bkcode">Copiar código y abrir Google</button><ol><li>Borra lo que haya, pega el código y guarda.</li><li>Pulsa <b>Implementar</b>, <b>Nueva implementación</b>. En la rueda elige <b>Aplicación web</b>.</li><li>En «Quién tiene acceso» elige <b>Cualquier persona</b> y pulsa <b>Implementar</b>.</li><li>Autoriza el acceso con tu cuenta. Google avisará de que no ha verificado la aplicación, porque la acabas de crear tú: pulsa <b>Configuración avanzada</b> y continúa.</li><li>Abre la dirección que te da y pulsa <b>Volver a Orbitra</b>. Lo demás se rellena solo.</li></ol><details class="mdet"><summary>No veo «Volver a Orbitra»</summary><label for="bkurl">Pega la dirección que acaba en /exec<input id="bkurl" autocomplete="off" value="${esc(B.url||'')}"></label><button class="pri">Comprobar</button></details>`,
+   ()=>`<p><strong>Date de alta en Enable Banking.</strong> Es la empresa que lee el banco por ti. Es gratis para tus propias cuentas.</p><a class="btn pri" href="https://enablebanking.com/sign-in/" target="_blank" rel="noopener">Abrir Enable Banking</a><ol><li>Entra con tu correo y abre <b>API applications</b>.</li><li>Añade una de tipo <b>Production</b> con estos datos y tu correo. Deja marcado <b>Generate in the browser</b>.</li></ol><div class="cpys">${field('n','Application name','Orbitra')}${field('u','Allowed redirect URLs',B.url||'')}${field('d','Description','Mis cuentas, solo lectura')}${field('p','Privacy URL',here+'privacidad.html')}${field('t','Terms URL',here+'condiciones.html')}</div><ol start="3"><li>Pulsa <b>Register</b>. Se descarga un archivo <b>.pem</b>. No se lo mandes a nadie.</li><li>Pulsa <b>Activate by linking accounts</b> y enlaza ${me?`tu cuenta de <b>${esc(me)}</b>`:'tu cuenta'}.</li><li>Elige aquí el archivo. Orbitra abrirá tu banco.</li></ol><label class="btn pri" for="bkpem">Elegir el archivo .pem</label><input type="file" id="bkpem" class="sr" accept=".pem,.key,.txt"><label for="bkapp" id="bkal" hidden>ID de la aplicación<input id="bkapp" autocomplete="off"></label><button class="pri" id="bkok" hidden>Guardar</button><p class="mut"><small>El archivo va directo a tu puente. Orbitra no lo guarda.</small></p>`,
+   ()=>!B.banks?`<p>Buscando tu banco…</p><button type="button" data-a="bkbanks">Volver a intentarlo</button>`:`${live&&!B.other?`<div class="bme">${bkLogo(live.n)}<strong>${esc(live.n)}</strong></div><p>${B.on?'Renueva el permiso':'Ya solo falta tu permiso'}. Se abrirá la página de tu banco y volverás a Orbitra.</p><button type="button" class="pri" data-a="bkgo" data-b="${esc(live.n)}">${B.on?'Renovar el permiso':'Abrir mi banco'}</button><button type="button" class="txt" data-a="bkother">Es otro banco</button>`:`<p>${me&&!live?`${esc(me)} no aparece ahora mismo con ese nombre. Elige tu banco en la lista.`:'Elige tu banco.'}</p>${pick}`}${B.on?'':`<p class="mut"><small>${drive.on?'Si tu banco va mejor en el móvil, abre allí Orbitra y entra en Ajustes, Banco. Podrás seguir desde este punto.':'¿Prefieres seguir en el móvil? Copia el enlace y pégalo allí.'}</small></p>${drive.on?'':'<button type="button" data-a="bkshare">Copiar enlace para el móvil</button>'}`}`];
+  if(D.open)shut();
+  D.innerHTML=`<form id="bkform" class="bkw" data-s="${s}"><div class="row"><h2 id="shh">${me&&s?`Conectar ${esc(me)}`:'Conectar mi banco'}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${B.on?'':`<div class="steps" role="img" aria-label="Paso ${s+1} de 4">${[0,1,2,3].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div>`}${P[s]()}<p id="err" role="status"></p>${s&&!B.on?'<button type="button" class="txt" data-a="bkback">Paso anterior</button>':''}</form>`;
+  bkAll=false;drawBanks();D.showModal();D.querySelector('.x').focus({preventScroll:true});if(s===3&&!B.banks)BANK.bkbanks();
+}
+// Los más usados en cuadrícula; al buscar o pedirlos, todos.
+let bkAll=false;
+function drawBanks(){const D=$('#bks');if(!D)return;const q=fold($('#bkq').value.trim()),B=bank.S,on=bkStep()===3,rank=n=>{const i=TOPBANKS.findIndex(b=>bankKey(b[0])===bankKey(n));return i<0?99:i},all=(on?B.banks.map(b=>b.n):BANKS).slice().sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,'es')),hit=all.filter(n=>fold(n).includes(q)),l=q||bkAll?hit:hit.filter(n=>rank(n)<12);const show=l.length?l:hit;
+  D.innerHTML=show.map(n=>`<button type="button" data-a="${on?'bkgo':'bkpick'}" data-b="${esc(n)}">${bkLogo(n)}<span>${esc(n)}</span></button>`).join('')+(show.length<hit.length?`<button type="button" class="all" data-a="bkall2">Ver los ${hit.length} bancos</button>`:'')||'<p class="mut all"><small>No está en la lista. Puedes seguir usando Orbitra sin conectar el banco.</small></p>'}
+async function bankUrl(){const r=await bank.call('estado');if(await bankReady(r))return;bank.keep({step:r.listo?3:2,wait:r.listo?1:0});linkBank();connectSheet()}
 async function bankSubmit(s){
   await bkTry(async()=>{
-    if(s===1){if(!bank.link($('#bkurl').value))throw Error('Pega la dirección completa. Empieza por https://script.google.com y acaba en /exec.');const r=await bank.call('estado');if(await bankReady(r))return;bank.keep({step:r.listo?3:2})}
-    if(s===2){const f=$('#bkpem').files[0],app=$('#bkapp').value.trim();if(!app||!f)throw Error('Falta el ID o el archivo.');if(f.size>2e4)throw Error('datos');await bank.call('ajustes',{app,pem:await f.text()});bank.keep({step:3})}
+    if(s<2){if(!bank.link($('#bkurl').value))throw Error(s?'Pega la dirección completa. Empieza por https://script.google.com y acaba en /exec.':'Ese enlace no está completo. Cópialo otra vez en el otro dispositivo.');return bankUrl()}
+    if(s===2){
+      const f=$('#bkpem').files[0];if(!f)throw Error('Falta el archivo .pem.');if(f.size>2e4)throw Error('datos');
+      // El archivo descargado se llama como el ID de la aplicación.
+      const app=$('#bkapp').value.trim()||(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.exec(f.name)||[''])[0];
+      const ask=()=>{$('#bkal').hidden=$('#bkok').hidden=false};
+      if(!app){ask();throw Error('El archivo no lleva el ID en el nombre. Cópialo de Enable Banking y pégalo aquí.')}
+      try{await bank.call('ajustes',{app,pem:await f.text()})}catch(e){if(e.message==='datos')ask();throw e}
+      bank.keep({step:3,wait:1,banks:null});linkBank();await bankLoad();const b=bkLive(bank.S.want);if(b)return bankGo(b);
+    }
     connectSheet();
   });
+}
+async function bankLoad(){const l=(await bank.call('bancos')).bancos.filter(b=>b.n&&!/^mock/i.test(b.n));bank.keep({banks:l.sort((a,b)=>a.n.localeCompare(b.n,'es'))})}
+async function bankGo(b){
+  try{const r=await bank.call('permiso',{banco:b.n,max:b.m,dir:bank.S.url,volver:location.origin+location.pathname});if(!/^https:\/\/([a-z0-9-]+\.)*enablebanking\.com\//.test(r.url))throw Error('sitio');bank.keep({wait:1});location.assign(r.url)}
+  catch(e){if(+$('#bkform')?.dataset.s!==3)connectSheet();throw e}
+}
+// Con Drive, la conexión llega sola a los demás dispositivos, y desconectar en uno desconecta en todos.
+function linkBank(){
+  const S=bank.S,mine=S.url&&S.key?bank.share:'',ready=S.on||S.step===3;
+  if(st.link&&st.link!==mine&&(!S.url||S.sync)){const w=S.want;bank.off();if(bank.link(st.link))bank.keep({want:w,step:3,wait:1,sync:1});return true}
+  if(!st.link&&S.sync&&rec['k/bank']?.d){bank.off();return true}
+  if(mine&&ready&&st.link!==mine){st.link=mine;save()}
+  if(mine&&ready&&!S.sync)bank.keep({sync:1});
+  return false;
 }
 // El banco ya ha dado permiso: se empieza a leer desde el primer día del mes en curso.
 async function bankReady(r){
   if(!r.sesion||Date.parse(r.sesion.hasta)<Date.now())return false;
-  bank.keep({on:1,wait:0,err:'',ses:r.sesion.t,until:r.sesion.hasta,bank:r.sesion.banco});bankFrom();if($('#sheet').open)shut();tab='mes';view=cur();render();await bank.read(true);
+  bank.keep({on:1,wait:0,err:'',ses:r.sesion.t,until:r.sesion.hasta,bank:r.sesion.banco,want:r.sesion.banco,other:0});linkBank();bankFrom();if($('#sheet').open)shut();tab='mes';view=cur();render();await bank.read(true);
   if(!bank.S.err)toast('Banco conectado');return true;
 }
-async function bankBack(){if(!bank.S.wait)return bank.wake();try{const r=await bank.call('estado');if(bank.S.on&&r.sesion?.t===bank.S.ses)return;await bankReady(r)}catch(e){}}
+async function bankBack(){if(!bank.S.wait)return bank.wake();if($('#sheet').open&&!$('#bkform'))return;try{const r=await bank.call('estado');if(bank.S.on&&r.sesion?.t===bank.S.ses)return bank.wake();await bankReady(r)}catch(e){}}
 const nowBtn=()=>{const c=cur();return view!==c&&st.months[c]?`<button class="now" data-a="now">Ir a ${dt(c).toLocaleDateString('es-ES',{month:'long'})}</button>`:''};
 const potName=id=>st.pots.find(p=>p.id===id)?.name;
 const ic=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -658,7 +691,7 @@ function wipeDo(){
   const w=wp,old=st,data=w.months||w.moves||w.pots||w.initial;wp=null;shut();
   if(data){st=wiped(w);if(!keys().length){tab='mes';for(const k of['orbit-bell','orbit-sum','orbit-early'])localStorage.removeItem(k)}view=null;save()}
   const jobs=[];if(w.bank)jobs.push(dropBank().then(ok=>ok?'':BKLEFT));if(w.cal)jobs.push(drive.calOff().then(ok=>ok?'':'No se ha podido borrar el calendario «Orbitra». Bórralo desde Google Calendar.'));
-  render();scrollTo(0,0);if(data)toast('Datos borrados',()=>{const cal=st.cal;st=old;if(w.cal)st.cal=cal},'Deshacer',12000);
+  render();scrollTo(0,0);if(data)toast('Datos borrados',()=>{const {cal,link}=st;st=old;if(w.cal)st.cal=cal;if(w.bank)st.link=link},'Deshacer',12000);
   Promise.all(jobs).then(r=>{const m=r.filter(Boolean).join(' ');if(jobs.length&&!data||m){render();toast(m||'Conexión borrada',null,'',m?12000:6000)}});
 }
 const WIPE={wipe(){wp={m:'*'};wipeSheet()},wipego:()=>wipeSheet(true),wipeback:()=>wipeSheet(),wipeyes:wipeDo,
@@ -788,9 +821,9 @@ document.addEventListener('click',async e=>{
   else if(a==='del'){const m=st.moves.find(x=>x.id===b.dataset.id);shut();m.del=true;m.upd=Date.now();if(m.bank)st.skip[m.bank]=1;save();render();toast('Movimiento borrado',()=>{m.del=false;m.upd=Date.now();if(m.bank)delete st.skip[m.bank]})}
   else if(WIPE[a])WIPE[a]();
   else if(a==='impno'){pending=null;render()}
-  else if(a==='impyes'){st={...pending,skip:{...st.skip,...pending.skip},...(pending.cal||st.cal?{cal:pending.cal||st.cal}:{})};pending=null;view=null;tab='mes';save();render();toast('Copia restaurada')}
+  else if(a==='impyes'){st={...pending,skip:{...st.skip,...pending.skip},...(pending.cal||st.cal?{cal:pending.cal||st.cal}:{}),link:st.link};pending=null;view=null;tab='mes';save();render();toast('Copia restaurada')}
   else if(a==='file')download(b);
-  else if(a==='exp'){try{await downloads.save({filename:'orbitra-copia-'+today()+'.json',data:JSON.stringify({...st,draft:null},null,1)})}catch(x){toast('No se ha descargado la copia')}}
+  else if(a==='exp'){try{await downloads.save({filename:'orbitra-copia-'+today()+'.json',data:JSON.stringify({...st,draft:null,link:undefined},null,1)})}catch(x){toast('No se ha descargado la copia')}}
 });
 function addFixed(){
   const n=parseMoney($('#amt').value),name=$('#note').value.trim(),bad=m=>{$('#err').textContent=m};
@@ -829,7 +862,7 @@ document.addEventListener('input',e=>{const t=e.target,d=st.draft,er=$('#err');i
   else if((t.id==='amt'||t.id==='fleft')&&$('#per'))fixHint();
   else if(t.id==='q'){q=t.value;$('#list').innerHTML=movList()}
 });
-document.addEventListener('change',async e=>{const t=e.target;
+document.addEventListener('change',async e=>{const t=e.target;if(t.id==='bkpem')return void(t.files[0]&&bankSubmit(2));
   if(t.id==='afc'||t.name==='aff'||t.name==='afn'){if(t.name==='aff')affOwn=true;if(t.id==='afc'&&!affOwn&&t.value)$(`[name=aff][value=${usualFreq(st,t.value)}]`).checked=true;drawAfford();if(val($('#afa').value))$('#afr').scrollIntoView({block:'nearest'});return}
   if(t.dataset.bkc){bkCat[t.dataset.bkc]=t.value;return}
   if(t.name==='kind'||t.name==='src'||t.id==='per'||t.name==='fk'||t.id==='fskip'||t.id==='fdate'||t.id==='date')syncSheet();
@@ -899,7 +932,7 @@ const msg=drive.back();
 render();if(quick&&!st.draft){const c=canEarly(st,today())||cur();if(st.months[c]){view=c;tab='mes';render();openSheet(null)}else toast('Prepara primero '+mName(c)+' para apuntar gastos.')}
 if(msg)toast(msg);else if(!quick)tellNews();
 drive.sync();
-bankBack();document.addEventListener('visibilitychange',()=>{if(!document.hidden)bankBack()});setInterval(()=>{if(!document.hidden)bank.wake()},6e5);
+bank.back().then(v=>{if(v===null){linkBank();return bankBack()}if(!v)return toast('Esa dirección no es de un puente creado en este navegador. Abre Orbitra donde copiaste el código',null,'',12000);connectSheet();return bkTry(bankUrl)});document.addEventListener('visibilitychange',()=>{if(!document.hidden)bankBack()});setInterval(()=>{if(!document.hidden)bank.wake()},6e5);
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 let lookAt=Date.now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lookAt>36e5){lookAt=Date.now();checkNewer()}});

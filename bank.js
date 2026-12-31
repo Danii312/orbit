@@ -3,6 +3,7 @@
 const BRIDGE = String.raw`// Puente privado entre Orbitra y tu banco. Solo lee: no puede mover dinero.
 // No compartas este código: lleva tu clave.
 const CLAVE = '__CLAVE__';
+const ORBITRA = '__APP__';
 const API = 'https://api.enablebanking.com';
 const props = () => PropertiesService.getScriptProperties();
 const leeProp = k => JSON.parse(props().getProperty(k) || 'null');
@@ -35,8 +36,14 @@ function doGet(e) {
       t = 'Conectado. Ya puedes volver a Orbitra.';
     } catch (x) { ok = false; t = x.message === 'permiso' ? 'El banco no ha aceptado el permiso. Inténtalo otra vez.' : String(x.message || x); }
   }
-  const esc = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), v = s && s.volver;
-  return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px/1.5 sans-serif;max-width:420px;margin:60px auto;padding:0 20px;text-align:center"><h2>' + (ok ? 'Orbitra' : 'No se ha podido conectar') + '</h2><p>' + esc(t) + '</p>' + (v ? '<p><a target="_top" href="' + esc(v) + '">Volver a Orbitra</a></p>' : '') + '</div>').setTitle('Orbitra').addMetaTag('viewport', 'width=device-width,initial-scale=1');
+  // Recién creado: un botón lleva la dirección a Orbitra, firmada para que solo acepte la de este puente.
+  let nuevo = '';
+  if (!p.code && !p.error && !props().getProperty('pem')) try {
+    const u = ScriptApp.getService().getUrl();
+    if (/\/exec$/.test(u)) { nuevo = ORBITRA + '#puente=' + encodeURIComponent(u) + '&firma=' + Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(u, CLAVE)).replace(/=+$/, ''); t = 'Tu puente ya funciona. Pulsa el botón para seguir.'; }
+  } catch (x) {}
+  const esc = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), v = nuevo || s && s.volver;
+  return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px/1.5 sans-serif;max-width:420px;margin:60px auto;padding:0 20px;text-align:center"><h2>' + (ok ? 'Orbitra' : 'No se ha podido conectar') + '</h2><p>' + esc(t) + '</p>' + (v ? '<p><a target="_top" style="display:inline-block;padding:14px 24px;border-radius:12px;background:#4c3ca8;color:#fff;text-decoration:none;font-weight:bold" href="' + esc(v) + '">Volver a Orbitra</a></p>' : '') + '</div>').setTitle('Orbitra').addMetaTag('viewport', 'width=device-width,initial-scale=1');
 }
 function estado() {
   const s = leeProp('sesion');
@@ -146,6 +153,11 @@ function bankNew(st, list, from) {
 }
 const BANKCATS = [['Comida', /mercadona|lidl|carrefour|aldi|\bdia\b|consum|eroski|alcampo|hipercor|supermerc|fruter|panader|carnicer|ahorramas|bonpreu/], ['Transporte', /repsol|cepsa|moeve|galp|\bbp\b|shell|gasoliner|ballenoil|plenoil|renfe|metro|\bemt\b|\btmb\b|uber|cabify|parking|aparcamiento|autopista/], ['Ocio', /restaur|\bbar\b|cafeter|cerveceri|burger|mcdonald|telepizza|domino|glovo|just ?eat|cine|yelmo|netflix|spotify|steam|playstation/], ['Salud', /farmacia|dentista|clinica|optica/], ['Ropa', /zara|primark|h&m|pull ?& ?bear|bershka|stradivarius|decathlon|zalando|shein/], ['Casa', /ikea|leroy|bricomart|bricodepot|ferreter/], ['Recibos', /endesa|iberdrola|naturgy|vodafone|movistar|orange|digi|yoigo|seguro/]];
 const bankCat = s => { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return (BANKCATS.find(([, r]) => r.test(s)) || [''])[0]; };
+// Bancos de España con Enable Banking (directorio público, diciembre de 2026). Al conectar se usa la lista real del momento.
+// Primero los más usados, con sus siglas y un color que los recuerda.
+const TOPBANKS = [['imagin', 'im', '#111'], ['CaixaBank', 'CB', '#0a6ea8'], ['BBVA', 'BB', '#0b2a6b'], ['Banco Santander', 'S', '#c40000'], ['Banco de Sabadell', 'BS', '#0068a6'], ['ING', 'ING', '#c74600'], ['Openbank', 'O', '#b3123f'], ['Bankinter', 'BK', '#b34700'], ['Unicaja Banco', 'U', '#1f6b2e'], ['Ibercaja Banco', 'IB', '#00629b'], ['Abanca', 'A', '#2a5caa'], ['Kutxabank', 'K', '#b3261e'], ['Cajamar Caja Rural', 'CM', '#00707a'], ['Laboral Kutxa', 'LK', '#5b2a86'], ['Revolut', 'R', '#3a3f4b'], ['N26', 'N26', '#1f6f68'], ['Trade Republic', 'TR', '#222'], ['MyInvestor Banco', 'MI', '#1d4ed8']];
+const BANKS = [...TOPBANKS.map(b => b[0]), ...'Andbank Banca privada|Arquia Bank|Banca March|Banco Cetelem|Banco Cooperativo Español|Banco Inversis|Banco Mediolanum|Banco Pichincha|Bank Norwegian|BiG|bunq|Caixa Benicarló|Caixa Guissona|Caixa Popular|Caixa Rural Almenara|Caixa Rural Altea|Caixa Rural Burriana|Caixa Rural d’Alginet|Caixa Rural Galega|Caixa Rural La Vall|Caixa Rural les Coves|Caixa Rural Nules|Caixa Rural Torrent|Caixa Rural Vila-real|Caixa Rural Vilafamés|Caixa Rural Vilavella|Caixa Rural Xilxes|Caixa Sant Vicent|Caixa Turís|Caixa Vinaròs|Caixacallosa|Caixalmassora|Caixalqueries|Caixapetrer|Caja Rural Cañete de las Torres|Caja Rural Central en Orihuela|Caja Rural d’Algemesí|Caja Rural de Adamuz|Caja Rural de Albal|Caja Rural de Aragón|Caja Rural de Asturias|Caja Rural de Baena|Caja Rural de Casas Ibáñez|Caja Rural de Cheste|Caja Rural de Extremadura|Caja Rural de Gijón|Caja Rural de Jaén|Caja Rural de L’Alcúdia|Caja Rural de Navarra|Caja Rural de Nueva Carteya|Caja Rural de Onda|Caja Rural de Salamanca|Caja Rural de Soria|Caja Rural de Teruel|Caja Rural de Utrera|Caja Rural de Villamalea|Caja Rural de Villar|Caja Rural de Zamora|Caja Rural del Sur|Caja Rural Granada|Caja Rural Regional|Caja Rural San José de Alcora|Caja Viva|Cajasieste|CBNK|Colonya|Creand|Deutsche Bank|Eurocaja Rural|Ferratum Bank|Fiare Banca Etica|Globalcaja|HSBC|Klarna|Monzo|MoraBanc|PayPal|Renta 4 Banco|Ruralnostra|Self Bank|SumUp|Triodos Bank|UBS|Vivid Money|Wise|WiZink'.split('|')];
+const bankKey = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/\b(banco|caja rural$|de|s\.?a\.?)\b/g, '').replace(/\W/g, '');
 // Conexión de este dispositivo. h: {changed(), today()}
 function createBank(h) {
   const KEY = 'orbit-bank', RE = /^(https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec)(?:#([0-9a-f]{40}))?$/;
@@ -165,9 +177,22 @@ function createBank(h) {
   }
   return {
     get S() { return S; }, get on() { return !!S.on; }, get running() { return running; }, get list() { return list ||= bankList(S.mov); }, keep, call, read,
-    code() { if (!S.key) keep({ key: Array.from(crypto.getRandomValues(new Uint8Array(20)), b => b.toString(16).padStart(2, '0')).join('') }); return BRIDGE.replace('__CLAVE__', S.key); },
+    code() { if (!S.key) keep({ key: Array.from(crypto.getRandomValues(new Uint8Array(20)), b => b.toString(16).padStart(2, '0')).join('') }); return BRIDGE.replace('__CLAVE__', S.key).replace('__APP__', location.origin + location.pathname.replace(/index\.html$/, '')); },
     // Dirección del puente, o el enlace completo copiado de otro dispositivo.
     link(s) { const m = RE.exec(s.trim()); if (!m || !m[2] && !S.key) return false; keep({ url: m[1], ...(m[2] ? { key: m[2] } : {}) }); return true; },
+    // Vuelta desde el puente recién creado. Solo vale si la firma está hecha con la clave de este dispositivo.
+    async back() {
+      const p = new URLSearchParams(location.hash.slice(1)), u = p.get('puente'), f = p.get('firma') || ''; if (!u) return null;
+      history.replaceState(null, '', location.pathname);
+      if (S.on || !S.key || !RE.test(u) || u.includes('#')) return false;
+      try {
+        const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(S.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+        const sig = Uint8Array.from(atob(f.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+        if (!await crypto.subtle.verify('HMAC', k, sig, e.encode(u))) return false;
+      } catch (e) { return false; }
+      keep({ url: u }); return true;
+    },
+    fresh() { try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; } list = null; },
     get share() { return S.url + '#' + S.key; },
     wake() { if (S.on && Date.now() - Math.max(S.at || 0, S.tried || 0) > 4 * 36e5) read(); },
     off() { S = {}; list = null; localStorage.removeItem(KEY); }
