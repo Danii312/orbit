@@ -144,3 +144,7 @@ div.more{padding-block:0}div.more>details>summary{margin:0 -16px;padding:9px 16p
 .hero.extra,.t-hero.extra{background:linear-gradient(135deg,#6a57d6,#43329f);color:#fff}.hero.extra .bar,.t-hero.extra .bar{background:#ffffff38}.hero.extra .bar i,.t-hero.extra .bar i{background:#fff}.hero.extra .bad{color:#ffc4be}.hero.extra::after{filter:invert(1)}
 .hero.ahorro{background:linear-gradient(135deg,#bfe8cd,#8fd0a8)}
 .tn{white-space:nowrap}.tp{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#7a67e0}.tp.semana{background:#e8b400}.tp.ahorro{background:#3f9d6b}
+/* Banco. */
+.bkc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}.bkc b{font-size:24px;letter-spacing:-.02em}.bkc .btns:empty{display:none}
+.bk{display:grid;gap:10px;padding:14px;border-radius:14px;background:var(--soft)}.bk p{overflow-wrap:anywhere}.bk select{min-height:42px;font-size:15px}.bkb{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}.bkb button{background:var(--solid);border:1px solid var(--line);padding:8px 10px;font-size:15px;line-height:1.25}.bkb .on{border:2px solid var(--acc);background:color-mix(in srgb,var(--acc) 18%,var(--solid))}.bkb .wide{grid-column:1/-1}
+.bkw ol{margin:0;padding-left:22px;font-size:15px;line-height:1.45}.bkw li+li{margin-top:6px}.btn{display:inline-grid;place-items:center;min-height:44px;padding:9px 16px;border-radius:10px;background:var(--soft);font-weight:700;text-decoration:none}#bkform #err:empty{display:none}

@@ -18,6 +18,8 @@ function flat(st) {
   }
   for (const x of st.moves) if (!x.del) o['x/' + x.id] = { date: x.date, type: x.type, amount: x.amount, note: x.note, ...(x.to ? { to: x.to } : {}), ...(x.pot ? { pot: x.pot } : {}), at: x.upd };
   for (const x of st.moves) if (!x.del && x.cat) o['c/' + x.id] = x.cat; // categoría y fecha del objetivo, aparte por el mismo motivo
+  for (const x of st.moves) if (!x.del && x.bank) o['b/' + x.id] = x.bank; // movimiento del banco al que corresponde
+  for (const h in st.skip || {}) o['g/' + h] = 1; // movimientos del banco ya revisados que no se apuntan
   for (const p of st.pots) o['p/' + p.id] = { name: p.name, why: p.why, amount: p.amount, goal: p.goal };
   for (const p of st.pots) if (p.by) o['d/' + p.id] = p.by;
   return o;
@@ -47,24 +49,25 @@ function readRec(text) {
   if (!o || !['orbit', 'growallet'].includes(o.app) || typeof o.rec !== 'object' || !o.rec) throw Error('formato');
   if (o.v !== 2) throw Error('version');
   const ok = {
-    initial: v => amt(v), m: v => amt(v.salary) && amt(v.saving) && amt(v.weekly), f: v => s(v.name) && amt(v.amount), y: v => amt(v) && v > 0, e: v => !!v && (!v.date || /^\d{4}-\d\d-\d\d$/.test(v.date)) && (!v.end || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.end)), w: v => amt(v), r: v => v === 0 || v === 1, i: v => /^\d{4}-\d\d-\d\d$/.test(v), v: v => Number.isInteger(v) && v > 1 && v < 12, n: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v), c: v => s(v) && !!v, d: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v), ok: v => v === 1,
+    initial: v => amt(v), m: v => amt(v.salary) && amt(v.saving) && amt(v.weekly), f: v => s(v.name) && amt(v.amount), y: v => amt(v) && v > 0, e: v => !!v && (!v.date || /^\d{4}-\d\d-\d\d$/.test(v.date)) && (!v.end || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.end)), w: v => amt(v), r: v => v === 0 || v === 1, i: v => /^\d{4}-\d\d-\d\d$/.test(v), v: v => Number.isInteger(v) && v > 1 && v < 12, n: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v), c: v => s(v) && !!v, b: v => s(v) && !!v, g: v => v === 1, d: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v), ok: v => v === 1,
     x: v => /^\d{4}-\d\d-\d\d$/.test(v.date) && ['semana', 'extra', 'ahorro', 'ingreso'].includes(v.type) && amt(v.amount) && s(v.note), p: v => s(v.name) && s(v.why) && amt(v.amount) && amt(v.goal)
   };
   for (const [k, r] of Object.entries(o.rec)) {
-    if (!/^(initial|[mwir]\/\d{4}-(0[1-9]|1[0-2])|(f|y|e|n|v|ok)\/\d{4}-(0[1-9]|1[0-2])\/.+|[xpcd]\/.+)$/.test(k)) continue;
+    if (!/^(initial|[mwir]\/\d{4}-(0[1-9]|1[0-2])|(f|y|e|n|v|ok)\/\d{4}-(0[1-9]|1[0-2])\/.+|[xpcdbg]\/.+)$/.test(k)) continue;
     if (!r || !Number.isSafeInteger(r.t) || (!r.d && !ok[k.split('/')[0]](r.v))) throw Error('dato');
     out[k] = r.d ? { t: r.t, d: 1 } : { t: r.t, v: r.v };
   }
   return out;
 }
 function unflat(rec) {
-  const st = { v: 1, initial: 0, months: {}, moves: [], pots: [], draft: null }, live = Object.keys(rec).filter(k => !rec[k].d).sort();
+  const st = { v: 1, initial: 0, months: {}, moves: [], pots: [], skip: {}, draft: null }, live = Object.keys(rec).filter(k => !rec[k].d).sort();
   for (const k of live) { if (k === 'initial') st.initial = rec[k].v; if (k.startsWith('m/')) st.months[k.slice(2)] = { ...rec[k].v, upd: 0, ok: [], fixed: [], ...(rec['w/' + k.slice(2)] && !rec['w/' + k.slice(2)].d ? { whole: rec['w/' + k.slice(2)].v } : {}), ...(rec['i/' + k.slice(2)]?.v ? { early: rec['i/' + k.slice(2)].v } : {}), ...(rec['r/' + k.slice(2)] && !rec['r/' + k.slice(2)].d ? { carry: rec['r/' + k.slice(2)].v } : {}) }; }
   for (const k of live) {
     const v = rec[k].v, mo = st.months[k.split('/')[1]];
     if (k.startsWith('f/') && mo) mo.fixed.push({ id: k.slice(10), ...v, ...(rec['e/' + k.slice(2)]?.v || {}), ...(rec['n/' + k.slice(2)]?.v ? { from: rec['n/' + k.slice(2)].v } : {}), ...(rec['y/' + k.slice(2)]?.v ? { year: rec['y/' + k.slice(2)].v, ...(rec['v/' + k.slice(2)]?.v ? { every: rec['v/' + k.slice(2)].v } : {}) } : {}) });
     if (k.startsWith('ok/') && mo) mo.ok.push(k.slice(11));
-    if (k.startsWith('x/')) { const { at, ...x } = v; st.moves.push({ id: k.slice(2), ...x, ...(rec['c/' + k.slice(2)]?.v ? { cat: rec['c/' + k.slice(2)].v } : {}), upd: +at || 0, del: false }); }
+    if (k.startsWith('x/')) { const { at, ...x } = v; st.moves.push({ id: k.slice(2), ...x, ...(rec['c/' + k.slice(2)]?.v ? { cat: rec['c/' + k.slice(2)].v } : {}), ...(rec['b/' + k.slice(2)]?.v ? { bank: rec['b/' + k.slice(2)].v } : {}), upd: +at || 0, del: false }); }
+    if (k.startsWith('g/')) st.skip[k.slice(2)] = 1;
     if (k.startsWith('p/')) st.pots.push({ id: k.slice(2), ...v, ...(rec['d/' + k.slice(2)]?.v ? { by: rec['d/' + k.slice(2)].v } : {}), upd: 0 });
   }
   st.moves.sort((a, b) => a.upd - b.upd);
