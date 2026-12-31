@@ -45,18 +45,21 @@ function mergeRec(a, b) {
 }
 const recText = rec => JSON.stringify({ app: 'orbit', v: 2, rec: Object.fromEntries(Object.keys(rec).sort().map(k => [k, rec[k]])) });
 const hasData = rec => Object.values(rec).some(r => !r.d);
+// De un archivo solo se aceptan los campos conocidos de cada registro, en su mismo orden.
+const FIELDS = { m: ['salary', 'saving', 'weekly'], f: ['name', 'amount', 'paid'], e: ['sub', 'date', 'end'], x: ['date', 'type', 'amount', 'note', 'to', 'pot', 'at'], p: ['name', 'why', 'amount', 'goal'] };
+const only = (t, v) => FIELDS[t] ? Object.fromEntries(Object.entries(v).filter(([k]) => FIELDS[t].includes(k))) : v;
 function readRec(text) {
   const o = JSON.parse(text), out = {}, amt = n => Number.isSafeInteger(n) && n >= 0, s = x => typeof x === 'string';
   if (!o || !['orbit', 'growallet'].includes(o.app) || typeof o.rec !== 'object' || !o.rec) throw Error('formato');
   if (o.v !== 2) throw Error('version');
   const ok = {
     initial: v => amt(v), m: v => amt(v.salary) && amt(v.saving) && amt(v.weekly), f: v => s(v.name) && amt(v.amount), y: v => amt(v) && v > 0, e: v => !!v && (!v.date || /^\d{4}-\d\d-\d\d$/.test(v.date)) && (!v.end || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.end)), w: v => amt(v), r: v => v === 0 || v === 1, i: v => /^\d{4}-\d\d-\d\d$/.test(v), v: v => Number.isInteger(v) && v > 1 && v < 12, n: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v), c: v => s(v) && !!v, b: v => s(v) && !!v, g: v => v === 1, k: v => s(v) && !!v, d: v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v), ok: v => v === 1,
-    x: v => /^\d{4}-\d\d-\d\d$/.test(v.date) && ['semana', 'extra', 'ahorro', 'ingreso'].includes(v.type) && amt(v.amount) && s(v.note), p: v => s(v.name) && s(v.why) && amt(v.amount) && amt(v.goal)
+    x: v => (v.to === undefined || v.to === 'extra' || v.to === 'ahorro') && (v.pot === undefined || s(v.pot)) && /^\d{4}-\d\d-\d\d$/.test(v.date) && ['semana', 'extra', 'ahorro', 'ingreso'].includes(v.type) && amt(v.amount) && s(v.note), p: v => s(v.name) && s(v.why) && amt(v.amount) && amt(v.goal)
   };
   for (const [k, r] of Object.entries(o.rec)) {
     if (!/^(initial|k\/cal|[mwir]\/\d{4}-(0[1-9]|1[0-2])|(f|y|e|n|v|ok)\/\d{4}-(0[1-9]|1[0-2])\/.+|[xpcdbg]\/.+)$/.test(k)) continue;
     if (!r || !Number.isSafeInteger(r.t) || (!r.d && !ok[k.split('/')[0]](r.v))) throw Error('dato');
-    out[k] = r.d ? { t: r.t, d: 1 } : { t: r.t, v: r.v };
+    out[k] = r.d ? { t: r.t, d: 1 } : { t: r.t, v: only(k.split('/')[0], r.v) };
   }
   return out;
 }

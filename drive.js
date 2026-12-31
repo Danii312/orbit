@@ -30,6 +30,7 @@ function createDrive(h) {
     tok = { v: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') || 3600) * 1000 - 60000 };
     sessionStorage.setItem('orbit-token', JSON.stringify(tok));
     const cal = (p.get('scope') || '').includes('calendar.app.created'), want = S.wantCal && !S.silent;
+    if (!S.silent) keep({ email: '' }); // puede haber elegido otra cuenta
     keep({ needAuth: false, asked: 0, first: !S.on || !!S.first, on: true, cal, calErr: '', ...(cal && !S.cal ? { calSum: '' } : {}) });
     return want ? cal ? 'Avisos de Calendar activados' : 'Falta marcar el permiso de Calendar en la pantalla de Google.' : '';
   }

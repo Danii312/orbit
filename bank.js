@@ -61,6 +61,7 @@ function permiso(q) {
 }
 // Saldo y movimientos. Se recuerdan unas horas para no gastar las pocas consultas al día que permite el banco.
 function leer(q) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(q.desde)) throw Error('datos');
   const lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
     const s = leeProp('sesion'), cache = CacheService.getScriptCache(), ya = JSON.parse(cache.get('leer') || 'null');

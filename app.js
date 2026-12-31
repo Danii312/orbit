@@ -19,9 +19,9 @@ function clean(o){
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)||![m.salary,m.saving,m.weekly].every(okAmt)||!Array.isArray(m.fixed)||!m.fixed.every(f=>okAmt(f.amount)&&okAmt(f.year||0))||m.whole!=null&&!okAmt(m.whole))throw 0;
     months[k]={salary:m.salary,saving:m.saving,weekly:m.weekly,...(m.whole!=null?{whole:m.whole}:{}),...(/^\d{4}-\d\d-\d\d$/.test(m.early)?{early:m.early}:{}),...(m.carry===0||m.carry===1?{carry:m.carry}:{}),upd:+m.upd||0,ok:Array.isArray(m.ok)?m.ok.map(String):[],fixed:m.fixed.map(f=>({id:String(f.id),name:String(f.name),amount:f.amount,paid:!!f.paid,...(f.year?{year:f.year,...(Number.isInteger(f.every)&&f.every>1&&f.every<12?{every:f.every}:{})}:{}),...(/^\d{4}-(0[1-9]|1[0-2])$/.test(f.from)?{from:f.from}:{}),...fixedExtra({sub:f.sub,year:f.year,date:/^\d{4}-\d\d-\d\d$/.test(f.date)?f.date:'',end:/^\d{4}-(0[1-9]|1[0-2])$/.test(f.end)?f.end:''})}))};
   }
-  const moves=o.moves.map(x=>{if(!/^\d{4}-\d\d-\d\d$/.test(x.date)||!TYPES[x.type]||!okAmt(x.amount))throw 0;return{id:String(x.id),date:x.date,type:x.type,amount:x.amount,note:String(x.note||''),...(x.type==='ingreso'?{to:x.to==='ahorro'?'ahorro':'extra'}:x.type==='ahorro'&&x.pot?{pot:String(x.pot)}:{}),...(x.type!=='ingreso'&&x.cat?{cat:String(x.cat)}:{}),upd:+x.upd||0,del:!!x.del}});
+  const moves=o.moves.map(x=>{if(!/^\d{4}-\d\d-\d\d$/.test(x.date)||!TYPES[x.type]||!okAmt(x.amount))throw 0;return{id:String(x.id),date:x.date,type:x.type,amount:x.amount,note:String(x.note||''),...(x.type==='ingreso'?{to:x.to==='ahorro'?'ahorro':'extra'}:x.type==='ahorro'&&x.pot?{pot:String(x.pot)}:{}),...(x.type!=='ingreso'&&x.cat?{cat:String(x.cat)}:{}),...(x.bank?{bank:String(x.bank)}:{}),upd:+x.upd||0,del:!!x.del}});
   const pots=(Array.isArray(o.pots)?o.pots:[]).map(p=>{if(!okAmt(p.amount)||!okAmt(p.goal||0))throw 0;return{id:String(p.id),name:String(p.name),why:String(p.why||''),amount:p.amount,goal:p.goal||0,...(/^\d{4}-(0[1-9]|1[0-2])$/.test(p.by)?{by:p.by}:{}),upd:+p.upd||0}});
-  return {v:1,initial:o.initial,months,moves,pots,skip:{},draft:null};
+  return {v:1,initial:o.initial,months,moves,pots,skip:Object.fromEntries(Object.keys(o.skip||{}).filter(k=>/^\w+$/.test(k)).map(k=>[k,1])),draft:null};
 }
 let rec={},late=false;
 function loadLocal(){
@@ -77,8 +77,8 @@ function welcome(){
   const row=(i,t,x,at,done)=>`<div class="wl row">${badge(i)}<p class="g"><strong>${t}</strong><br><small class="mut">${x}</small></p>${done?'<span class="good wd">Listo</span>':`<button ${at} aria-label="Conectar ${t}">Conectar</button>`}</div>`;
   return `<div class="wz"><h1>Te damos la bienvenida a Orbitra</h1><p class="mut">Reparte tu nómina, apunta tus gastos y mira cómo crecen tus ahorros.</p>
   <button class="pri" data-a="begin">Empezar</button><button data-a="tour">Ver cómo funciona en un minuto</button>
-  <div class="wls"><h2>Conecta lo que quieras</h2><p class="mut"><small>Es opcional. Puedes hacerlo ahora o más tarde, en Ajustes.</small></p>
-  ${drive.ready?row('cloud','Google Drive','Tus datos, en todos tus dispositivos.','data-a="glogin"',drive.on)+row('cal','Google Calendar','Avisos antes de cada pago.','data-a="gcal"',drive.cal):''}${row('bank','Mi banco','Tu saldo y tus movimientos. Mejor desde el PC.','data-a="bkset"',bank.on)}</div>${drive.on?'<p class="mut" id="synn" role="status"></p>':''}
+  <div class="wls"><h2>Conecta lo que quieras</h2><p class="mut"><small>Todo es opcional. Si no conectas nada, tus datos se quedan solo en este dispositivo. Puedes cambiarlo cuando quieras en Ajustes.</small></p>
+  ${drive.ready?row('cloud','Google Drive','Copia en tu nube y en todos tus dispositivos.','data-a="glogin"',drive.on)+row('cal','Google Calendar','Avisos antes de cada pago.','data-a="gcal"',drive.cal):''}${row('bank','Mi banco','Tu saldo y tus movimientos. Mejor desde el PC.','data-a="bkset"',bank.on)}</div>${drive.on?'<p class="mut" id="synn" role="status"></p>':''}
   <label>¿Tienes una copia? Restáurala<input type="file" id="imp" accept=".json,application/json"></label><p class="mut"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no mueve dinero y no pide contraseñas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p></div>`;
 }
 function wizard(){
@@ -142,7 +142,7 @@ const glow=s=>document.querySelectorAll(s).forEach(el=>fx(el,[{backgroundColor:'
 // Unas pocas estrellas que salen de un punto al pasar dinero a ahorros.
 function stars(x,y){
   if(calm.matches)return;
-  for(let i=0;i<9;i++){const s=document.createElement('i'),a=(i+Math.random()*.6)/9*Math.PI*2,d=34+Math.random()*34;s.className='star';s.style.left=x+'px';s.style.top=y+'px';document.body.append(s);
+  for(let i=0;i<9;i++){const s=document.createElement('i'),a=(i+Math.random()*.6)/9*Math.PI*2,d=34+Math.random()*34;s.className='star';s.style.left=x+'px';s.style.top=y+'px';($('#sheet').open?$('#sheet'):document.body).append(s);
     fx(s,[{opacity:1,transform:'translate(-50%,-50%) scale(.3)'},{opacity:1,offset:.5},{opacity:0,transform:`translate(calc(-50% + ${Math.cos(a)*d}px),calc(-50% + ${Math.sin(a)*d}px)) scale(1) rotate(60deg)`}],750).onfinish=()=>s.remove()}
 }
 // Tras un cambio en la misma pantalla: las barras se deslizan y las cifras grandes dan un pequeño salto.
@@ -188,7 +188,7 @@ function drawAfford(){
   if(r.freq==='rare'&&r.usual)why.push(`Sueles usar ${eur(r.usual)} de extras al mes.`);
   for(const g of r.goals)why.push(`<strong>${esc(g.name)}.</strong> ${g.to.months>0?`Para llegar en ${mName(g.by)} tendrías que guardar ${eur(g.to.need)} al mes${g.from.need?` en vez de ${eur(g.from.need)}`:''}.`:`Te faltarían ${eur(g.to.left)} y la fecha es este mes.`}`);
   if(!r.known)why.push('Todavía tengo pocos datos tuyos, así que tómalo como orientativo.');
-  const s=r.sol,sol=[r.lack?'Cierra esto y pulsa <strong>«Ver cómo arreglarlo»</strong> en Inicio: tienes varias formas de cubrir lo que falta.':'',s.wait?`Si puede esperar, el ${day(s.wait)} empiezas con dinero nuevo para ${W?'el mes':'la semana'}.`:'',s.cap?`Busca una opción de hasta <strong>${eur(s.cap)}</strong>: con eso irías bien.`:'',s.cut?`Gasta unos <strong>${eur(s.cut.per)}</strong> menos ${s.cut.weeks===1?'la semana que queda':`en cada una de las ${s.cut.weeks} semanas que quedan`} de mes y ${r.code==='none'?'cubrirías lo que falta':'lo compensas'}.`:'',s.saving?`Por una vez, baja el ahorro fijo de este mes, que son <strong>${eur(s.saving)}</strong>. Está en Inicio, en el botón de los tres puntos, «Cambiar el reparto».`:'',s.split?`Si te dejan pagarlo en 3 veces, serían <strong>${eur(s.split)}</strong> al mes. Lo apuntas en Gastos fijos como «A plazos».`:''].filter(Boolean).slice(0,3);
+  const s=r.sol,sol=[r.lack?'En la campanita tienes varias formas de cubrir lo que falta.':'',s.wait?`Si puede esperar, el ${day(s.wait)} empiezas con dinero nuevo para ${W?'el mes':'la semana'}.`:'',s.cap?`Busca una opción de hasta <strong>${eur(s.cap)}</strong>: con eso irías bien.`:'',s.cut?`Gasta unos <strong>${eur(s.cut.per)}</strong> menos ${s.cut.weeks===1?'la semana que queda':`en cada una de las ${s.cut.weeks} semanas que quedan`} de mes y ${r.code==='none'?'cubrirías lo que falta':'lo compensas'}.`:'',s.saving?`Por una vez, baja el ahorro fijo de este mes, que son <strong>${eur(s.saving)}</strong>. Está en Inicio, en el botón de los tres puntos, «Cambiar el reparto».`:'',s.split?`Si te dejan pagarlo en 3 veces, serían <strong>${eur(s.split)}</strong> al mes. Lo apuntas en Gastos fijos como «A plazos».`:''].filter(Boolean).slice(0,3);
   const li=(a,have)=>`<div class="li row"><p>${a}</p><b>${eur(have)}</b></div>`;
   box.innerHTML=`<div class="ver ${r.level}"><strong>${t}</strong><p>${m}</p></div>${why.map(x=>`<p class="tip"><small>${x}</small></p>`).join('')}${sol.length?`<div class="blk"><p class="grp">${r.need==='need'?'Formas de llevarlo mejor':'Si aun así lo quieres'}</p><ul>${sol.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}<div class="blk"><p class="grp">Lo que tienes ahora</p>${li(W?'Dinero del mes':'Esta semana',r.week)}${li('Extras',r.extra)}${li(st.pots.length?'Ahorros sin asignar':'Ahorros',r.free)}</div>
   <div class="btns">${r.code==='plan'?`<button type="button" class="pri" data-a="affgoal" data-n="${n}">Crear un objetivo</button>`:''}<button type="button" data-a="affadd" data-n="${n}" data-src="${r.src}" data-c="${esc(r.cat)}">Apuntarlo como gasto</button></div><p class="mut"><small>Es solo un consejo. La decisión es tuya.</small></p>`;
@@ -223,9 +223,10 @@ const icoCal='<path d="M4 6h16v14H4zM8 3v5M16 3v5M4 11h16"/>',icoPur='<path d="M
 // Qué dinero se usa hasta que empiece el mes k: lo que queda del anterior o el del propio mes.
 const item=(at,p,t,x)=>`<button type="button" class="mi" ${at}><span class="mic">${ic(p)}</span><span><strong>${t}</strong><small class="mut">${x}</small></span></button>`;
 const earlyItems=k=>item(`data-a="left" data-k="${k}"`,icoPur,`Lo que me queda de ${mon(addMonth(k,-1))}`,'Dices cuánto es. Lo que sobre pasará a ahorros.')+(canEarly(st,today())===k?item(`data-a="early" data-k="${k}"`,icoCal,`El dinero de ${mon(k)}`,`${cap(mon(k))} empieza hoy. ${earlyTxt(k,today())}`):'');
-function earlyCard(){
-  const t=today(),k=canEarly(st,t);let no='';try{no=localStorage.getItem('orbit-early')||''}catch(e){}if(!k||view!==k||no===k||startOf(st,k)<k)return'';
-  return `<section class="conf"><h2>¿Qué dinero usas hasta el 1 de ${mon(k)}?</h2><div class="mis">${earlyItems(k)}</div><button class="txt" data-a="earlyno" data-k="${k}">Ahora no</button></section>`;
+const earlyFor=()=>{const t=today(),k=canEarly(st,t);let no='';try{no=localStorage.getItem('orbit-early')||''}catch(e){}return k&&no!==k&&startOf(st,k)>=k?k:null};
+function earlySheet(k){
+  const D=$('#sheet');D.innerHTML=`<div class="sumd"><div class="row"><h2 id="shh">¿Qué dinero usas hasta el 1 de ${mon(k)}?</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div><div class="mis">${earlyItems(k)}</div><button class="txt" data-a="earlyno" data-k="${k}">Ahora no</button></div>`;
+  D.showModal();D.querySelector('.mi').focus({preventScroll:true});
 }
 // Mes a medias: solo lo que queda de él, sin planificar nada.
 function leftSheet(k){
@@ -260,11 +261,6 @@ async function download(b){
   b.disabled=false;b.focus({preventScroll:true});
 }
 // ---- Resumen del mes ----
-function sumCard(){
-  const k=addMonth(cur(),-1);let seen='';try{seen=localStorage.getItem('orbit-sum')||''}catch(e){}
-  if(!st.months[k]||seen>=k||toConfirm(st,today()).some(w=>w.k===k))return'';const s=calc(st,k,today()).saved;
-  return `<section class="conf"><h2>Así fue ${mon(k)}</h2><p class="mut">${s>0?`Has ahorrado ${eur(s)}.`:'Ya puedes ver cómo ha ido.'} Mira en qué se fue el dinero.</p><div class="btns"><button class="pri" data-a="sum" data-k="${k}">Ver resumen</button><button data-a="sumno" data-k="${k}">Ahora no</button></div></section>`;
-}
 const sumSeen=k=>{try{if((localStorage.getItem('orbit-sum')||'')<k)localStorage.setItem('orbit-sum',k)}catch(e){}};
 function proposal(k){
   const p=tipsOn()?propose(st,k,today()):null;if(!p)return'';const m=mon(p.to),avg=p.avg,ch=p.saving!==undefined,u=p.whole?'al mes':'por semana';
@@ -283,7 +279,7 @@ function sumSheet(k){
   if(D.open)shut();
   D.innerHTML=`<div class="sumd"><div class="row"><h2 id="shh">Así fue ${mon(k)}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>
   <div class="hero ahorro"><p>${c.saved<0?'Salió de tus ahorros':'Has ahorrado'}</p><p class="big">${eur(Math.abs(c.saved))}</p>${s.prev?`<p><small>${cmp(c.saved,s.prev.saved,pm)}</small></p>`:''}</div>
-  ${s.pending?`<p class="note"><small>${c.whole?'Falta confirmar en Inicio lo que sobró del mes.':`${s.pending===1?'Falta 1 semana':`Faltan ${s.pending} semanas`} por confirmar en Inicio.`} La cifra puede cambiar.</small></p>`:''}
+  ${s.pending?`<p class="note"><small>${c.whole?'Falta confirmar en la campanita lo que sobró del mes.':`${s.pending===1?'Falta 1 semana':`Faltan ${s.pending} semanas`} por confirmar en la campanita.`} La cifra puede cambiar.</small></p>`:''}
   <div class="blk"><p class="grp">De dónde viene</p>${li('Ahorro fijo',c.kept)}${c.whole?li('Lo que sobró del dinero del mes',c.fromWeeks,c.over?`Te pasaste ${eur(c.over)}, cubierto con extras`:''):li('Lo que sobró de las semanas',c.fromWeeks,c.m.weekly?`No te pasaste en ${s.good} de ${c.weeks.length} semanas`:'')}${li(c.extraLeft<0?'Lo que faltó en extras':'Lo que sobró de extras',c.extraLeft)}${c.passed?li(`Descontado de los extras de ${mon(addMonth(k,1))}`,c.passed):''}${c.direct?li('Ingresos directos a ahorros',c.direct):''}${c.out?li('Gastado de ahorros',-c.out):''}</div>
   <div class="blk"><p class="grp row"><span>En qué gastaste</span><span>${eur(s.spent)}</span></p>${s.prev?`<p class="mut"><small>${cmp(s.spent,s.prev.spent,pm)}. Sin contar ${eur(c.fixed)} de gastos fijos.</small></p>`:`<p class="mut"><small>Sin contar ${eur(c.fixed)} de gastos fijos.</small></p>`}${s.cats.slice(0,4).map(([n,v])=>`<div class="ct"><div class="row"><span>${esc(n)}</span><b>${eur(v)}</b></div><i class="a" style="width:${v/max*100}%"></i></div>`).join('')||'<p class="mut">No hay gastos apuntados.</p>'}</div>
   ${proposal(k)}${dlBox(k,c.ended)}</div>`;
@@ -302,10 +298,6 @@ function carryTxt(k){ // cómo queda el fondo de extras del mes siguiente
   return x<0?`Tus ahorros no se tocan, pero en ${m} faltarían ${eur(-x)} en extras.`:`En ${m} quedarían ${eur(x)} de extras. Tus ahorros no se tocan.`;
 }
 const carryItems=k=>item(`data-a="carry" data-k="${k}" data-v="1"`,FILT.extra[1],`De los extras de ${mon(addMonth(k,1))}`,(st.months[k].carry?'Elegido ahora. ':'')+carryTxt(k))+item(`data-a="carry" data-k="${k}" data-v="0"`,FILT.ahorro[1],'De mis ahorros',(st.months[k].carry===0?'Elegido ahora. ':'')+`El fondo de extras de ${mon(addMonth(k,1))} queda entero.`);
-function shortCard(){
-  const n=cur(),k=addMonth(n,-1);if(view!==n||!st.months[n]||!st.months[k]||st.months[k].carry!=null)return'';const c=calc(st,k,today());
-  return c.ended&&c.extraLeft<0?`<section class="conf"><h2>En ${mon(k)} faltaron ${eur(-c.extraLeft)}. ¿De dónde salen?</h2><div class="mis">${carryItems(k)}</div></section>`:'';
-}
 function shortSheet(k){
   const D=$('#sheet');D.innerHTML=`<div class="sumd"><div class="row"><h2 id="shh">En ${mon(k)} faltaron ${eur(-calc(st,k,today()).extraLeft)}</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div><p class="mut">Elige de dónde salen.</p><div class="mis">${carryItems(k)}</div></div>`;
   D.showModal();D.querySelector('.mi').focus({preventScroll:true});
@@ -316,15 +308,13 @@ function setCarry(k,v){
 }
 // ---- Banco: saldo, movimientos nuevos y conexión. ----
 const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<2?'ahora mismo':m<60?`hace ${m} minutos`:m<120?'hace 1 hora':m<1440?`hace ${Math.floor(m/60)} horas`:m<2880?'hace 1 día':`hace ${Math.floor(m/1440)} días`};
-const bankErr=e=>({permiso:'El permiso del banco ha caducado. Renuévalo para seguir viendo tus movimientos.',limite:'El banco no permite más consultas por hoy. Se volverá a intentar solo.',puente:'Tu puente no responde. Comprueba la dirección y que lo publicaste para «Cualquier persona».',red:'Sin conexión.',clave:'El puente tiene otra clave. Copia otra vez el código y pégalo en él.',datos:'Enable Banking no reconoce esos datos. Revisa el ID y el archivo.',op:'El puente es de otra versión. Copia otra vez el código.'})[e]||(/^banco/.test(e)?'El banco ha respondido con un error. '+esc(e.replace(/^banco ?/,'')):esc(e));
+const bankErr=e=>({permiso:'El permiso del banco ha caducado. Renuévalo para seguir viendo tus movimientos.',limite:'El banco no permite más consultas por hoy. Se volverá a intentar solo.',puente:'Tu puente no responde. Comprueba la dirección y que lo publicaste para «Cualquier persona».',red:'Sin conexión.',clave:'El puente tiene otra clave. Copia otra vez el código y pégalo en él.',datos:'Enable Banking no reconoce esos datos. Revisa el ID y el archivo.',sitio:'El puente ha respondido con una dirección que no es de Enable Banking. Por seguridad no se ha abierto.',op:'El puente es de otra versión. Copia otra vez el código.'})[e]||(/^banco/.test(e)?'El banco ha respondido con un error. '+esc(e.replace(/^banco ?/,'')):esc(e));
 // Se empieza por el primer día del mes en curso, cuando ya está preparado.
 const bankFrom=()=>{const c=cur(),t=today();if(!bank.S.from&&st.months[c])bank.keep({from:startOf(st,c)<t?startOf(st,c):t});return bank.S.from||t};
 const news=()=>bankNew(st,bank.list,bankFrom());
-function bankCard(){
-  if(!bank.on||view!==cur())return'';const B=bank.S,n=news().length,bad=B.err==='permiso';
-  return `<section class="bkc"><div class="row">${badge('bank')}<p class="g"><strong>${esc(B.bank||'Banco')}</strong><br><small class="mut">${bank.running?'Leyendo el banco…':B.at?'Actualizado '+ago(B.at):'Sin datos todavía'}</small></p><b>${B.bal==null?'—':eur(B.bal)}</b></div>${B.err&&!bank.running?`<p class="bad"><small>${bankErr(B.err)}</small></p>`:''}
-  <div class="btns">${n?`<button class="pri" data-a="bkopen">Revisar ${n===1?'1 movimiento nuevo':`${n} movimientos nuevos`}</button>`:''}${bad?'<button data-a="bkset">Renovar permiso</button>':`<button data-a="bkread" ${bank.running?'disabled':''}>Actualizar</button>`}</div></section>`;
-}
+const bankAt=()=>{const B=bank.S;return bank.running?'Leyendo el banco…':B.at?'Actualizado '+ago(B.at):'Sin datos todavía'};
+// En Inicio solo se ve el saldo. Lo que haya por revisar avisa en la campanita.
+const bankCard=()=>!bank.on||view!==cur()?'':`<button class="sav row bkc" data-a="bkopen">${badge('bank')}<span class="g"><strong>${esc(bank.S.bank||'Banco')}</strong><br><small class="mut">${bankAt()}</small></span><b>${bank.S.bal==null?'—':eur(bank.S.bal)}</b></button>`;
 let bkUndo=null;const bkCat={};
 const WHERE={semana:'Semana',extra:'Extras',ahorro:'Ahorros'},whereOf=(k,v)=>v==='semana'&&isWhole(st.months[k])?'Del mes':WHERE[v];
 function bankRow(t){
@@ -339,7 +329,7 @@ const bkOther={}; // «Es otro»: no es el que se había apuntado a mano
 const bkList=()=>news().map(t=>bkOther[t.id]&&t.same?{...t,same:null,sug:''}:t);
 function drawBank(){
   const l=bkList(),D=$('#bankl');if(!D)return;
-  D.innerHTML=`${bkUndo?`<div class="note row"><small>${esc(bkUndo.txt)}</small><button class="txt" data-a="bkundo">Deshacer</button></div>`:''}${l.length?`${l.filter(t=>t.sug&&t.ready).length>1?`<button data-a="bkall">Aceptar las ${l.filter(t=>t.sug&&t.ready).length} propuestas marcadas</button>`:''}${l.slice(0,30).map(bankRow).join('')}`:'<p class="fok">Todo revisado. No hay movimientos nuevos.</p>'}`;
+  D.innerHTML=`<div class="row"><small class="mut">${bankAt()}</small><button data-a="bkread" ${bank.running?'disabled':''}>Actualizar</button></div>${bank.S.err&&!bank.running?`<p class="bad"><small>${bankErr(bank.S.err)}</small></p>`:''}${bkUndo?`<div class="note row"><small>${esc(bkUndo.txt)}</small><button class="txt" data-a="bkundo">Deshacer</button></div>`:''}${l.length?`${l.filter(t=>t.sug&&t.ready).length>1?`<button data-a="bkall">Aceptar las ${l.filter(t=>t.sug&&t.ready).length} propuestas marcadas</button>`:''}${l.slice(0,30).map(bankRow).join('')}`:'<p class="fok">Todo revisado. No hay movimientos nuevos.</p>'}`;
 }
 function bankSheet(){
   const D=$('#sheet');bkUndo=null;D.innerHTML=`<div class="sumd"><div class="row"><h2 id="shh">Movimientos nuevos</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div><p class="mut"><small>Elige de dónde sale cada uno. El botón marcado es una propuesta. «No contar» es para traspasos entre tus cuentas o lo que ya esté en el reparto, como la nómina.</small></p><div id="bankl" class="sumd"></div></div>`;
@@ -357,6 +347,9 @@ function bankPut(t,v){
   return()=>{m.del=true;m.upd=Date.now();if(mv){st.months[pk].early=old;st.months[pk].upd=Date.now()}if(ek)startEarly(ek,was)};
 }
 function bankDo(l,txt){const u=l.map(([t,v])=>bankPut(t,v));bkUndo={txt,go:()=>u.reverse().forEach(f=>f())};save();drawBank();render()}
+// Retira el permiso y olvida el banco en este dispositivo. Devuelve si el puente ha confirmado que lo ha borrado.
+const BKLEFT='Orbitra ya no tiene tu banco, pero no se ha podido avisar al puente. Borra el puente en Google Apps Script para retirar el permiso.';
+async function dropBank(){let ok=true;if(bank.S.url)try{await bank.call('borrar')}catch(e){ok=false}bank.off();return ok}
 const BANK={
   bkopen:()=>bankSheet(),bkread:()=>bank.read(true),bkset:()=>connectSheet(),
   bk(b){const t=bkList().find(t=>t.id===b.dataset.id),v=b.dataset.v;if(!t)return drawBank();if(v==='new'){bkOther[t.id]=1;return drawBank()}
@@ -365,11 +358,11 @@ const BANK={
   bkundo(){bkUndo?.go();bkUndo=null;save();drawBank();render()},
   async bkcode(){try{await navigator.clipboard.writeText(bank.code());bkSay('Código copiado. Pégalo en tu puente.')}catch(e){bkSay('No se ha podido copiar. Prueba en el PC.')}},
   async bkdir(){try{await navigator.clipboard.writeText(bank.S.url);bkSay('Dirección copiada.')}catch(e){bkSay(bank.S.url)}},
-  async bkshare(){try{await navigator.clipboard.writeText(bank.share);bkTell('Enlace copiado. Pégalo solo en Orbitra, en Ajustes de tu otro dispositivo')}catch(e){bkTell('No se ha podido copiar')}},
-  bkoff(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sí, desconectar';return toast('Se borrará la conexión en todos tus dispositivos. Lo que ya apuntaste se queda.')}bank.call('borrar').catch(()=>{}).finally(()=>{bank.off();render();toast('Banco desconectado. También puedes borrar el puente en Google Apps Script')})},
+  async bkshare(){try{await navigator.clipboard.writeText(bank.share);bkTell('Enlace copiado. Es como una llave: pégalo solo en tu otro dispositivo y no se lo mandes a nadie')}catch(e){bkTell('No se ha podido copiar')}},
+  bkoff(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sí, desconectar';return toast('Se borrará la conexión en todos tus dispositivos. Lo que ya apuntaste se queda.')}dropBank().then(ok=>{render();toast(ok?'Banco desconectado. También puedes borrar el puente en Google Apps Script':BKLEFT,null,'',12000)})},
   bkback(){bank.keep({step:Math.max(1,(bank.S.step||1)-1)});connectSheet()},
-  async bkbanks(){await bkTry(async()=>{const l=(await bank.call('bancos')).bancos,mine=l.filter(b=>/caixa|imagin/i.test(b.n));bank.keep({banks:[...mine,...l.filter(b=>!mine.includes(b))]});connectSheet()})},
-  async bkgo(){const n=$('#bkbank').value,b=bank.S.banks.find(b=>b.n===n);await bkTry(async()=>{const r=await bank.call('permiso',{banco:n,max:b.m,dir:bank.S.url,volver:location.origin+location.pathname});if(!/^https:\/\//.test(r.url))throw Error('op');bank.keep({wait:1});location.assign(r.url)})}
+  async bkbanks(){await bkTry(async()=>{const l=(await bank.call('bancos')).bancos.filter(b=>b.n&&!/^mock/i.test(b.n));bank.keep({banks:l.sort((a,b)=>a.n.localeCompare(b.n,'es'))});connectSheet()})},
+  async bkgo(e){const n=e.dataset.b,b=bank.S.banks.find(b=>b.n===n);await bkTry(async()=>{const r=await bank.call('permiso',{banco:n,max:b.m,dir:bank.S.url,volver:location.origin+location.pathname});if(!/^https:\/\/([a-z0-9-]+\.)*enablebanking\.com\//.test(r.url))throw Error('sitio');bank.keep({wait:1});location.assign(r.url)})}
 };
 const calState=()=>({api:'Falta activar Google Calendar API en el proyecto de Google.',auth:'Google ya no da permiso. Desactívalo y actívalo otra vez.',red:'No se ha podido actualizar. Se volverá a intentar solo.'})[drive.calErr]||(drive.cal?`Te avisa a las 10:00, dos días antes de cada pago con fecha. ${(n=>n===1?'Ahora hay 1 aviso.':`Ahora hay ${n} avisos.`)(calEvents(st,today(),eur).length)}`:'');
 const calSet=()=>!drive.ready?'':`<section>${hd('cal','Avisos en Calendar')}${drive.cal?`<p id="calst">${calState()}</p><button data-a="caloff">Desactivar</button>`:`<p>Te avisa dos días antes de cada suscripción o pago con fecha.</p><p class="mut"><small>Crea un calendario llamado «Orbitra» en Google Calendar y solo puede ver ese.${drive.on?'':' También se conectará Google Drive.'}</small></p><button class="pri" data-a="gcal">Activar avisos</button>`}</section>`;
@@ -381,13 +374,16 @@ async function bkTry(f){const D=$('#sheet'),bs=[...D.querySelectorAll('button:no
 function connectSheet(){
   const D=$('#sheet'),B=bank.S,s=B.on?3:B.step||1,go=(u,t)=>`<a class="btn" href="${u}" target="_blank" rel="noopener">${t}</a>`;
   const P=[
-   ()=>`<p><strong>1. Crea tu puente privado.</strong> Es un pequeño programa en tu cuenta de Google que guarda la clave. Hazlo en el PC.</p><ol><li>Copia el código y abre Google Apps Script.</li><li>Borra lo que haya, pega el código y guarda.</li><li>Pulsa <b>Implementar</b>, <b>Nueva implementación</b> y elige <b>Aplicación web</b>.</li><li>En «Ejecutar como» elige <b>Yo</b>, y en «Quién tiene acceso», <b>Cualquier persona</b>.</li><li>Copia la dirección que acaba en <b>/exec</b> y pégala aquí.</li></ol><div class="btns"><button type="button" data-a="bkcode">Copiar código</button>${go('https://script.google.com/home/projects/create','Abrir Google Apps Script')}</div><label for="bkurl">Dirección del puente, o enlace de tu otro dispositivo<input id="bkurl" autocomplete="off" value="${esc(B.url||'')}"></label><button class="pri">Comprobar</button>`,
+   ()=>`<p><strong>1. Crea tu puente privado.</strong> Es un pequeño programa en tu cuenta de Google que guarda la clave. Se hace una vez y es mejor en el PC. Después usas todo desde el móvil.</p><p class="mut"><small>Funciona con imagin, CaixaBank, BBVA, Santander, Sabadell, Bankinter, Kutxabank, Unicaja y otros. En el último paso eliges el tuyo en la lista completa.</small></p><ol><li>Copia el código y abre Google Apps Script.</li><li>Borra lo que haya, pega el código y guarda.</li><li>Pulsa <b>Implementar</b>, <b>Nueva implementación</b> y elige <b>Aplicación web</b>.</li><li>En «Ejecutar como» elige <b>Yo</b>, y en «Quién tiene acceso», <b>Cualquier persona</b>.</li><li>Copia la dirección que acaba en <b>/exec</b> y pégala aquí.</li></ol><div class="btns"><button type="button" data-a="bkcode">Copiar código</button>${go('https://script.google.com/home/projects/create','Abrir Google Apps Script')}</div><label for="bkurl">Dirección del puente, o enlace de tu otro dispositivo<input id="bkurl" autocomplete="off" value="${esc(B.url||'')}"></label><p class="mut"><small>Pega solo lo que hayas creado tú. Si alguien te manda un enlace para ponerlo aquí, no lo uses.</small></p><button class="pri">Comprobar</button>`,
    ()=>`<p><strong>2. Date de alta en Enable Banking.</strong> Es la empresa que lee el banco por ti.</p><ol><li>Crea una cuenta y entra en <b>API applications</b>.</li><li>Añade una aplicación de tipo <b>Production</b>. En «Redirect URLs» pega la dirección de tu puente.</li><li>Al registrarla se descarga un archivo <b>.pem</b>. No se lo mandes a nadie.</li><li>Pulsa <b>Activate by linking accounts</b> y enlaza tu cuenta del banco. Si falla en el PC, hazlo desde el móvil.</li></ol><div class="btns"><button type="button" data-a="bkdir">Copiar dirección del puente</button>${go('https://enablebanking.com/sign-in/','Abrir Enable Banking')}</div><label for="bkapp">ID de la aplicación<input id="bkapp" autocomplete="off"></label><label for="bkpem">Archivo .pem<input type="file" id="bkpem" accept=".pem,.key,.txt"></label><p class="mut"><small>El archivo va directo a tu puente. Orbitra no lo guarda.</small></p><button class="pri">Guardar</button>`,
-   ()=>`<p><strong>${B.on?'Renueva el permiso.':'3. Da permiso en tu banco.'}</strong> Se abrirá la página de tu banco. Con imagin, hazlo mejor desde el móvil.</p>${B.banks?`<label for="bkbank">Banco<select id="bkbank">${B.banks.map(b=>`<option ${b.n===B.bank?'selected':''}>${esc(b.n)}</option>`).join('')}</select></label><button type="button" class="pri" data-a="bkgo">Ir a mi banco</button>`:'<button type="button" class="pri" data-a="bkbanks">Elegir banco</button>'}${B.on?'':'<button type="button" data-a="bkshare">Copiar enlace para seguir en el móvil</button>'}`];
+   ()=>`<p><strong>${B.on?'Renueva el permiso.':'3. Da permiso en tu banco.'}</strong> Se abrirá la página de tu banco. Con imagin, hazlo mejor desde el móvil.</p>${B.banks?`<label for="bkq">Busca tu banco<input id="bkq" type="search" autocomplete="off" placeholder="${esc(B.bank||'imagin')}"></label><div class="bks" id="bks"></div><p class="mut"><small>${B.banks.length} bancos disponibles ahora mismo.</small></p>`:'<button type="button" class="pri" data-a="bkbanks">Elegir banco</button>'}${B.on?'':'<button type="button" data-a="bkshare">Copiar enlace para seguir en el móvil</button>'}`];
   if(D.open)shut();
   D.innerHTML=`<form id="bkform" class="bkw" data-s="${s}"><div class="row"><h2 id="shh">Conectar mi banco</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${B.on?'':`<div class="steps" role="img" aria-label="Paso ${s} de 3">${[1,2,3].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div>`}${P[s-1]()}<p id="err" role="status"></p>${s>1&&!B.on?'<button type="button" class="txt" data-a="bkback">Paso anterior</button>':''}</form>`;
-  D.showModal();D.querySelector('.x').focus({preventScroll:true});
+  drawBanks();D.showModal();D.querySelector('.x').focus({preventScroll:true});
 }
+const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function drawBanks(){const D=$('#bks');if(!D)return;const q=fold($('#bkq').value.trim()),me=bank.S.bank,l=bank.S.banks.filter(b=>fold(b.n).includes(q)).sort((a,b)=>(b.n===me)-(a.n===me));
+  D.innerHTML=l.map(b=>`<button type="button" data-a="bkgo" data-b="${esc(b.n)}">${esc(b.n)}</button>`).join('')||'<p class="mut"><small>No está en la lista. Puedes seguir usando Orbitra sin conectar el banco.</small></p>'}
 async function bankSubmit(s){
   await bkTry(async()=>{
     if(s===1){if(!bank.link($('#bkurl').value))throw Error('Pega la dirección completa. Empieza por https://script.google.com y acaba en /exec.');const r=await bank.call('estado');if(await bankReady(r))return;bank.keep({step:r.listo?3:2})}
@@ -446,7 +442,7 @@ function fixHint(){
   const fk=$('[name=fk]:checked').value,loan=fk==='loan',ev=loan?1:+$('#per').value,y=ev>1,n=val($('#amt').value);
   $('#perbox').hidden=loan;$('#fdbox').hidden=loan||fk!=='sub'&&!y;$('#fdbox span').textContent='¿Cuándo es el próximo cobro?'+(fk==='sub'?'':' (opcional)');$('#flbox').hidden=!loan;$('#skbox').hidden=loan;$('#note').placeholder=loan?'Préstamo':fk==='sub'?'Spotify':'Seguro';$('#amtl').textContent=y?ev===12?'Importe de todo el año':'Importe de cada pago':loan?'Importe de cada cuota':'Importe';
   const sk=!loan&&$('#fskip').checked,sf=sk&&startFrom({sub:fk==='sub',date:$('#fdate').value,year:y},view,today());
-  $('#fixhint small').textContent=(sk?`En ${mName(view)} no se descuenta nada. Empieza en ${mName(sf)}${y?', y desde entonces '+partTxt(n,ev).replace(/^./,c=>c.toLowerCase()):''}. `:(y?partTxt(n,ev)+'. Esa parte se':'Se')+` descuenta de extras en ${mName(view)} y se repetirá en los meses que prepares después${loan?', hasta la última cuota':''}. `)+(loan?loanTxt(cuotas($('#fleft').value),view):fk==='sub'||y?'Con la fecha de cobro, te avisaré al abrir Orbitra cuando se acerque.':'')+(later=>later?` ${cap(mName(later))} ya está preparado y no cambia.`:'')(keys().find(k=>k>view));
+  $('#fixhint small').textContent=(sk?`En ${mName(view)} no se descuenta nada. Empieza en ${mName(sf)}${y?', y desde entonces '+partTxt(n,ev).replace(/^./,c=>c.toLowerCase()):''}. `:(y?partTxt(n,ev)+'. Esa parte se':'Se')+` descuenta de extras en ${mName(view)} y se repetirá en los meses que prepares después${loan?', hasta la última cuota':''}. `)+(loan?loanTxt(cuotas($('#fleft').value),view):fk==='sub'||y?'Con la fecha de cobro, te avisaré en la campanita cuando se acerque.':'')+(later=>later?` ${cap(mName(later))} ya está preparado y no cambia.`:'')(keys().find(k=>k>view));
 }
 const shut=()=>{const D=$('#sheet');if(D.open)D.close();D.innerHTML='';editId=editFx=null};
 // Una semana desplegable: gasto de cada día, total y resultado.
@@ -466,24 +462,25 @@ function dayGrid(c,w,days){
   return `<div class="cal">${days.map(d=>{const g=sum(of(d),x=>x.amount);return`<button class="${d===t?'hoy':''}" data-a="day" data-k="${key}" data-d="${d}" aria-pressed="${d===sel}" aria-label="${wd(d,{weekday:'long',day:'numeric'})}${d===t?', hoy':''}: ${g?eur(g)+' gastados':'sin gastos'}"><i>${wd(d,{weekday:'long'})}</i><strong>${d.slice(8)}</strong><span class="${g?'bad':'mut'}">${g?'−'+eur(g):d>t?'—':'0 €'}</span></button>`}).join('')}</div>
   ${sel?`<div class="dd"><div class="row"><strong>${wd(sel,{weekday:'long',day:'numeric'})}</strong><button class="txt" data-a="newday" data-d="${sel}">Añadir gasto</button></div>${m.map(x=>moveLi(x)).join('')||'<p class="mut"><small>Sin gastos este día.</small></p>'}</div>`:''}`;
 }
-function weekCard(){
-  const a=toConfirm(st,today()),w=a[0];if(!w)return'';
-  return `<section class="conf"><h2>¿Te sobraron ${eur(w.left)}${wholeAt(w.k)?` en ${mon(w.k)}`:''}?</h2><p class="mut">${wholeAt(w.k)?'Es lo que quedó del dinero del mes':w.days===1?`El ${dShort(w.start)}`:`Del ${dShort(w.start)} al ${dShort(w.end)}`}. Compruébalo con tu banco.${a.length>1?a.some(x=>wholeAt(x.k))?` ${a.length===2?'Queda':'Quedan'} ${a.length-1} más por confirmar.`:` ${a.length===2?'Queda 1 semana más':`Quedan ${a.length-1} semanas más`}.`:''}</p>
+// Semanas o meses terminados: se confirma lo que sobró, uno detrás de otro.
+let wkUndo=null;
+function weekSheet(){
+  const a=toConfirm(st,today()),w=a[0],D=$('#sheet');if(!w)return D.open&&shut();
+  D.innerHTML=`<div class="sumd"><div class="row"><h2 id="shh">¿Te sobraron ${eur(w.left)}${wholeAt(w.k)?` en ${mon(w.k)}`:''}?</h2><button type="button" class="x" data-a="shut" aria-label="Cerrar">✕</button></div>${wkUndo?`<div class="note row"><small>${wkUndo.txt}</small><button class="txt" data-a="wkundo">Deshacer</button></div>`:''}
+  <p class="mut">${wholeAt(w.k)?'Es lo que quedó del dinero del mes':w.days===1?`El ${dShort(w.start)}`:`Del ${dShort(w.start)} al ${dShort(w.end)}`}. Compruébalo con tu banco.${a.length>1?a.some(x=>wholeAt(x.k))?` ${a.length===2?'Queda':'Quedan'} ${a.length-1} más por confirmar.`:` ${a.length===2?'Queda 1 semana más':`Quedan ${a.length-1} semanas más`}.`:''}</p>
   ${wkEdit?`<form id="wkform"><label for="real">¿Cuánto te sobró de verdad?<input id="real" inputmode="decimal" autocomplete="off" placeholder="0,00"></label><small class="mut">La diferencia se apuntará como gasto de ${wholeAt(w.k)?'ese mes':'esa semana'}.</small><p class="bad" id="wkerr" role="alert"></p><div class="row"><button type="button" data-a="wkback">Atrás</button><button class="pri">Ajustar y pasar</button></div></form>`
-  :`<div class="btns"><button class="pri" data-a="wkok">Sí, pasar a ahorros</button><button data-a="wkno">No, fue menos</button></div>`}</section>`;
+  :`<div class="btns"><button class="pri" data-a="wkok">Sí, pasar a ahorros</button><button data-a="wkno">No, fue menos</button></div>`}</div>`;
+  if(!D.open)D.showModal();(D.querySelector('#real')||D.querySelector('.pri')).focus({preventScroll:true});
 }
-// Empezó un mes nuevo y aún no está preparado: sin esto los gastos acabarían en el mes anterior.
-const needMonth=c=>!st.months[c]&&keys().some(k=>k<c)?`<section class="conf"><h2>Toca preparar ${mName(c)}</h2><p class="mut">Hasta entonces, lo que añadas se apuntará en ${mName(view)}.</p><div><button class="pri" data-a="month" data-k="${c}">Preparar ${mName(c)}</button></div></section>`:'';
 function mes(){
-  const t=today(),c=calc(st,view,t),w=c.weeks.find(x=>x.now)||(c.ended?null:c.weeks[0]),future=c.start>t,now=cur(),nx=addMonth(now,1);
+  const t=today(),c=calc(st,view,t),w=c.weeks.find(x=>x.now)||(c.ended?null:c.weeks[0]),future=c.start>t,now=cur();
   const left=w?Math.round((dt(w.end)-dt(future?w.start:t))/864e5)+1:0,sorted=[...c.mv].sort((a,b)=>b.date.localeCompare(a.date)||b.upd-a.upd);
   const card=(l,v,pct,txt,k)=>`<div class="hero ${k}"><p class="ht">${k?ic(FILT[k][1]):''}${l}</p><p class="big ${v<0?'bad':''}">${eur(v)}</p>${pct===null?'':`<div class="bar"><i style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`}<p><small>${txt}</small></p></div>`;
   const hero=w?card(c.whole?future?`Para ${mon(view)}`:'Dinero del mes':future?`Semana del ${dShort(w.start)}`:'Esta semana',w.left,w.budget?w.spent/w.budget*100:w.spent?100:0,w.left<0?'Lo que falta sale de extras':`${eur(Math.floor(w.left/left))} al día · ${left===1?'último día':`quedan ${left} días`}`,'semana'):card('Ahorrado en el mes',c.saved,null,'Mes terminado','ahorro');
   const fs=fixedState(c.m.fixed),unpaid=fs.tot('due');
-  return `<h1 class="sr">Inicio</h1><div class="top row">${monthSel()}<button class="dots" data-a="menu" aria-haspopup="dialog" aria-label="Opciones de ${mName(view)}">${ic('<path d="M5 12h.01M12 12h.01M19 12h.01"/>')}</button>${nowBtn()}</div>${earlyCard()}${needMonth(now)}${renewCard()}${bankCard()}${weekCard()}${shortCard()}${sumCard()}
-  ${now===t.slice(0,7)&&t.slice(8)>='20'&&!st.months[nx]?`<button class="sav row" style="margin:0 0 12px" data-a="month" data-k="${nx}"><span>Preparar ${mName(nx)}</span><span aria-hidden="true">→</span></button>`:''}
+  return `<h1 class="sr">Inicio</h1><div class="top row">${monthSel()}<button class="dots" data-a="menu" aria-haspopup="dialog" aria-label="Opciones de ${mName(view)}">${ic('<path d="M5 12h.01M12 12h.01M19 12h.01"/>')}</button>${nowBtn()}</div>${bankCard()}
   <div class="heros">${hero}${card('Extras',c.extraLeft,c.extraBase>0?(c.extraSpent+c.over)/c.extraBase*100:c.extraLeft<0?100:0,(c.passed?`Se descuenta de los extras de ${mon(addMonth(view,1))}`:c.extraLeft<0?(c.ended?'La diferencia salió de ahorros':'Si el mes acaba así, saldrá de ahorros'):c.over?`${eur(c.over)} han cubierto ${c.whole?'el mes':'semanas'}`:c.extraBase?`de ${eur(c.extraBase)}`:'Este mes no tienes fondo de extras')+(c.debt?` · ${eur(c.debt)} cubren ${mon(addMonth(view,-1))}`:''),'extra')}</div>
-  ${c.extraLeft<0&&view===now?`<button class="sav row" data-a="rescue"><span>Te faltan ${eur(-c.extraLeft)}. Ver cómo arreglarlo</span><span aria-hidden="true">→</span></button>`:c.extraLeft<0&&c.ended&&st.months[addMonth(view,1)]?`<button class="sav row" data-a="short" data-k="${view}"><span>Cambiar de dónde salen esos ${eur(-c.extraLeft)}</span><span aria-hidden="true">→</span></button>`:''}
+  ${c.extraLeft<0&&c.ended&&st.months[addMonth(view,1)]?`<button class="sav row" data-a="short" data-k="${view}"><span>Cambiar de dónde salen esos ${eur(-c.extraLeft)}</span><span aria-hidden="true">→</span></button>`:''}
   <button class="sav row" data-a="tab" data-t="aho"><span class="ht">${ic(FILT.ahorro[1])}Ahorros</span><b>${eur(totalSaved(st,t))}</b></button>
   ${c.ended?`<button class="sav row" data-a="sum" data-k="${view}"><span>Ver el resumen de ${mon(view)}</span><span aria-hidden="true">→</span></button>`:view===now&&!future?'<button class="sav row" data-a="afford"><span>¿Me lo puedo permitir?</span><span aria-hidden="true">→</span></button>':''}
   <section class="more" style="gap:6px">${hd('list','Últimos movimientos',sorted.length>3?'<button class="txt" data-a="tab" data-t="mov">Ver todos</button>':'')}<div>${sorted.slice(0,3).map(x=>moveLi(x)).join('')||'<p class="mut">Pulsa «Añadir» para apuntar el primero.</p>'}</div></section>
@@ -506,11 +503,6 @@ function fixedList(l){
   return `<div class="fsum">${fixedBar(s)}<div class="ftl">${tile('paid','Pagado')}${tile('due','Por pagar')}${s.keep.length?tile('keep','Apartado'):''}</div></div>
   ${s.n&&!s.due.length?`<p class="fok"><strong>${s.keep.length?'No queda nada por pagar':'Todo pagado'}</strong> en ${mon(view)}.</p>`:''}
   ${[['due','Por pagar',s.due.length>0?'Marca los ya cobrados':''],['keep','Apartas cada mes','Aún no se cobran'],['paid','Pagado',`${s.paid.length} de ${s.n}`],['later','Empiezan más adelante','']].filter(([k])=>s[k].length).map(([k,h,x])=>`<div class="grp row"><strong>${h}</strong><small class="mut">${x}</small></div><div class="fxs">${s[k].map(f=>row(f,k)).join('')}</div>`).join('')}`;
-}
-const seenRen=()=>{try{return JSON.parse(localStorage.getItem('orbit-seen'))||{}}catch(e){return{}}};
-function renewCard(){
-  const s=seenRen(),l=upcoming(st,today()).filter(r=>s[r.f.id]!==r.on);
-  return l.map(r=>`<div class="ren row"><p><strong>${esc(r.f.name)}</strong> ${r.f.sub?'se renueva':'se paga'} ${r.days===0?'hoy':r.days===1?'mañana':`en ${r.days} días`}<br><small class="mut">${cap(dt(r.on).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}))} · ${eur(r.f.year||r.f.amount)}</small></p><button data-a="seen" data-id="${esc(r.f.id)}" data-on="${r.on}">Vale</button></div>`).join('');
 }
 // Estado de un gasto de cada varios meses en el mes que se está viendo.
 function yearTxt(f){const r=reserve(st,f.id,view);return `${eur(f.year)} ${everyTxt(every(f))} · `+(f.paid?'Pagado este mes'+(f.year>r.before?`, faltaban ${eur(f.year-r.before)}`:''):r.kept>=f.year?'Ya lo tienes todo apartado':`Llevas ${eur(r.kept)} apartados`)}
@@ -614,7 +606,7 @@ function gra(){
   ${wk||W?`<div class="sumr"><div><small>${big?'Gastas en el día a día':'Gastas de media'}</small><b>${w?eur(w.avg):'—'}</b><small class="mut">${u}${big?', de media':''}</small></div><div><small>${W&&wk?'Te das el equivalente a':'Te das'}</small><b>${eur(bud)}</b><small class="mut">${u}</small></div></div>${weekTip(W,big,w,bud,(p=>st.pots.find(x=>p[x.id]?.state==='short')?.name)(goalPlans(st,t)))}`:''}
   <div class="more">${table}</div>${compare(ks,t)}`;
 }
-const aju=()=>`<div class="row top"><h1>Ajustes</h1></div><div class="cols" style="margin-top:0"><section>${hd('theme','Aspecto')}<fieldset class="seg t3" aria-label="Tema">${[['light','Claro'],['dark','Oscuro'],['auto','Automático']].map(([k,v])=>`<label><input type="radio" name="theme" value="${k}" ${theme.choice===k?'checked':''}><span>${v}</span></label>`).join('')}</fieldset><p class="mut"><small>«Automático» usa el tema de tu móvil o PC. Se elige en cada dispositivo.</small></p></section><section>${hd('cloud','Google Drive')}${!drive.ready?'<p>Falta el ID de cliente de Google en el archivo config.js. Hasta entonces, los datos se guardan solo en este dispositivo.</p>':drive.on?`<p>Conectado<span id="synm">${drive.email?' con '+esc(drive.email):''}</span>. Tus datos están en el archivo <strong>orbit-datos.json</strong> de tu Drive.</p><p class="mut" id="synn" role="status"></p><div class="btns"><button data-a="syn">Sincronizar ahora</button><button data-a="goff">Desconectar</button></div>`:'<p>Conéctalo para ver lo mismo en el PC y en el móvil. Orbitra solo podrá ver el archivo que ella misma cree.</p><button class="pri" data-a="glogin">Conectar con Google Drive</button>'}</section><section>${hd('save','Copia de seguridad')}${downloads?'<button class="pri" data-a="exp">Descargar copia</button>':''}<label for="imp">Restaurar una copia<input type="file" id="imp" accept=".json,application/json"></label>${pending?`<div class="note"><p>La copia tiene ${Object.keys(pending.months).length} meses y ${pending.moves.filter(x=>!x.del).length} movimientos. Sustituirá todo lo que hay ahora.</p><div class="row"><button data-a="impno">Cancelar</button><button class="pri" data-a="impyes">Sustituir</button></div></div>`:''}</section>
+const aju=()=>`<div class="row top"><h1>Ajustes</h1></div><div class="cols" style="margin-top:0"><section>${hd('theme','Aspecto')}<fieldset class="seg t3" aria-label="Tema">${[['light','Claro'],['dark','Oscuro'],['auto','Automático']].map(([k,v])=>`<label><input type="radio" name="theme" value="${k}" ${theme.choice===k?'checked':''}><span>${v}</span></label>`).join('')}</fieldset><p class="mut"><small>«Automático» usa el tema de tu móvil o PC. Se elige en cada dispositivo.</small></p></section><section>${hd('cloud','Google Drive')}${!drive.ready?'<p>Falta el ID de cliente de Google en el archivo config.js. Hasta entonces, los datos se guardan solo en este dispositivo.</p>':drive.on?`<p>Conectado<span id="synm">${drive.email?' con '+esc(drive.email):''}</span>. Tus datos están en el archivo <strong>orbit-datos.json</strong> de tu Drive.</p><p class="mut" id="synn" role="status"></p><div class="btns"><button data-a="syn">Sincronizar ahora</button><button data-a="goff">Desconectar</button></div><p class="mut"><small>«Desconectar» afecta a este dispositivo. Para retirar el permiso en todos, entra en <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">tu cuenta de Google</a>.</small></p>`:'<p>Ahora tus datos están solo en este dispositivo. Conéctalo para ver lo mismo en el PC y en el móvil. Orbitra solo podrá ver el archivo que ella misma cree.</p><button class="pri" data-a="glogin">Conectar con Google Drive</button>'}</section><section>${hd('save','Copia de seguridad')}${downloads?'<button class="pri" data-a="exp">Descargar copia</button>':''}<label for="imp">Restaurar una copia<input type="file" id="imp" accept=".json,application/json"></label>${pending?`<div class="note"><p>La copia tiene ${Object.keys(pending.months).length} meses y ${pending.moves.filter(x=>!x.del).length} movimientos. Sustituirá todo lo que hay ahora.</p><div class="row"><button data-a="impno">Cancelar</button><button class="pri" data-a="impyes">Sustituir</button></div></div>`:''}</section>
  ${calSet()}${bankSet()}
  <section>${hd('help','Cómo funciona')}<p class="mut"><small>Un recorrido de un minuto por cada apartado, con datos inventados. No cambia nada de lo tuyo.</small></p><div class="btns"><button data-a="tour">Ver el tutorial</button><button data-a="bnews">Novedades de la ${VER}</button></div></section>
  <section>${hd('tip','Consejos')}<label class="chk"><input type="checkbox" id="tips" ${tipsOn()?'checked':''}><p>Mostrar consejos en los objetivos y en Gráficas</p></label><p class="mut"><small>Son orientativos y no cambian nada de tus datos.</small></p></section>
@@ -636,22 +628,25 @@ function notices(){
     if(n.length)add('b/'+hex(n.map(x=>x.id).sort().join()),'bank',n.length===1?'1 movimiento nuevo del banco':`${n.length} movimientos nuevos del banco`,'Di de dónde sale cada uno.','data-a="bkopen"');
   }
   if(!m&&keys().some(k=>k<c))add('m/'+c,'cal',`Toca preparar ${mName(c)}`,'Hasta entonces, tus gastos se apuntan en el mes anterior.',`data-a="month" data-k="${c}"`);
+  const e=earlyFor(),q=addMonth(c,1);if(e)add('e/'+e,'purse',`¿Qué dinero usas hasta el 1 de ${mon(e)}?`,'El que te queda de antes o el del mes nuevo.',`data-a="bearly" data-k="${e}"`);
+  if(m&&c===t.slice(0,7)&&t.slice(8)>='20'&&!st.months[q])add('q/'+q,'cal',`Ya puedes preparar ${mName(q)}`,'Cuando cobres, reparte la nómina nueva.',`data-a="month" data-k="${q}"`);
   for(const r of upcoming(st,t))add(`r/${r.f.id}/${r.on}`,'bill',`${esc(r.f.name)} ${r.f.sub?'se renueva':'se paga'} ${r.days===0?'hoy':r.days===1?'mañana':`en ${r.days} días`}`,`${cap(dt(r.on).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}))} · ${eur(r.f.year||r.f.amount)}`,`data-a="bfix" data-id="${esc(r.f.id)}"`);
-  const w=toConfirm(st,t);if(w.length)add(`w/${w.at(-1).k}/${w.at(-1).start}`,'purse',w.length>1?`${w.length} ${w.some(x=>wholeAt(x.k))?'periodos':'semanas'} por confirmar`:wholeAt(w[0].k)?`Confirma lo que sobró en ${mon(w[0].k)}`:'Confirma lo que sobró de la semana',`${w.length>1?'La primera':'Parece que'} ${w.length>1?'dejó':'sobraron'} ${eur(w[0].left)}. Compruébalo y pásalo a ahorros.`,'data-a="bhome"');
+  const w=toConfirm(st,t);if(w.length)add(`w/${w.at(-1).k}/${w.at(-1).start}`,'purse',w.length>1?`${w.length} ${w.some(x=>wholeAt(x.k))?'periodos':'semanas'} por confirmar`:wholeAt(w[0].k)?`Confirma lo que sobró en ${mon(w[0].k)}`:'Confirma lo que sobró de la semana',`${w.length>1?'La primera':'Parece que'} ${w.length>1?'dejó':'sobraron'} ${eur(w[0].left)}. Compruébalo y pásalo a ahorros.`,'data-a="bweek"');
   if(m){const x=calc(st,c,t).extraLeft;if(x<0)add('x/'+c,'tip',`Te faltan ${eur(-x)} este mes`,'Mira las formas de arreglarlo.','data-a="rescue"')}
   if(pm){const s=calc(st,p,t);if(m&&s.ended&&s.extraLeft<0&&pm.carry==null)add('c/'+p,'purse',`En ${mon(p)} faltaron ${eur(-s.extraLeft)}`,'Elige de dónde salen.',`data-a="short" data-k="${p}"`);
     if(s.ended&&!w.some(x=>x.k===p))add('s/'+p,'bars',`Resumen de ${mon(p)}`,s.saved>0?`Ahorraste ${eur(s.saved)}. Mira en qué se fue el dinero.`:'Mira en qué se fue el dinero.',`data-a="sum" data-k="${p}"`)}
+  if(drive.ready&&!drive.on&&st.moves.length>9)add('l/'+c,'save','Tus datos están solo en este dispositivo','Si lo pierdes, se pierden. Descarga una copia o conecta Google Drive.','data-a="bcopy"');
   return l;
 }
-// Sin leer: ni visto en la campanita, ni cerrado antes en Inicio.
+// Sin leer: ni visto en la campanita, ni abierto antes desde Inicio.
 function unread(l){
-  const seen=new Set(bellGet().ids||[]),r=seenRen();let sm='';try{sm=localStorage.getItem('orbit-sum')||''}catch(e){}
-  return new Set(l.filter(n=>!seen.has(n.id)&&!(n.id[0]==='s'&&sm>=n.id.slice(2))&&!(n.id[0]==='r'&&r[n.id.slice(2,-11)]===n.id.slice(-10))).map(n=>n.id));
+  const seen=new Set(bellGet().ids||[]);let sm='';try{sm=localStorage.getItem('orbit-sum')||''}catch(e){}
+  return new Set(l.filter(n=>!seen.has(n.id)&&!(n.id[0]==='s'&&sm>=n.id.slice(2))).map(n=>n.id));
 }
 const newsNew=()=>bellGet().ver!==VER;
 function drawBell(){
-  const b=$('#bell');if(!b||!view)return;const n=unread(notices()).size+(newsNew()?1:0);
-  b.innerHTML=ic(icoBell)+(n?`<i aria-hidden="true">${n>9?'9+':n}</i>`:'');b.setAttribute('aria-label',n?`Avisos, ${n} sin leer`:'Avisos');
+  const b=$('#bell');if(!b||!view)return;const l=notices(),n=unread(l).size+(newsNew()?1:0),todo=!n&&l.some(x=>!'rsl'.includes(x.id[0]));
+  b.innerHTML=ic(icoBell)+(n?`<i aria-hidden="true">${n>9?'9+':n}</i>`:todo?'<i class="dot"></i>':'');b.setAttribute('aria-label',n?`Avisos, ${n} sin leer`:todo?'Avisos, hay cosas pendientes':'Avisos');
 }
 const newsHtml=(r,open)=>`<details class="nw" ${open?'open':''}><summary class="row"><span>Versión ${r.v}</span><small class="mut">${dShort(r.d)} ${r.d.slice(0,4)}</small></summary>${[['nuevo','Nuevo'],['mejor','Mejoras'],['fix','Corregido']].filter(([k])=>r[k]?.length).map(([k,h])=>`<p class="nt ${k}">${h}</p><ul>${r[k].map(x=>`<li>${x}</li>`).join('')}</ul>`).join('')}</details>`;
 function bellSheet(only){
@@ -662,7 +657,8 @@ function bellSheet(only){
 }
 const BELL={
   bnews:()=>bellSheet(true),breload:()=>location.reload(),
-  bhome(){tab='mes';view=cur();render();scrollTo(0,0)},
+  bweek(){wkUndo=null;wkEdit=false;weekSheet()},bearly:b=>earlySheet(b.dataset.k),
+  bcopy(){tab='aju';render();scrollTo(0,0)},
   bfix(b){tab='mes';view=st.months[cur()]?cur():view;opened.fx=true;render();const s=`.fxr[data-fid="${CSS.escape(b.dataset.id)}"]`;$(s)?.scrollIntoView({block:'center'});glow(s)}
 };
 // Tras actualizarse avisa una vez. A quien empieza de cero no se le cuentan novedades.
@@ -701,10 +697,10 @@ document.addEventListener('click',async e=>{
   else if(a==='lowsave')lowerSaving(+b.dataset.n);
   else if(a==='affgoal'){const n=+b.dataset.n;shut();tab='aho';potForm='new';render();$('#pg').value=plain(n);$('#pb').value=addMonth(cur(),3);$('#potform').scrollIntoView({block:'center'});$('#pn').focus({preventScroll:true})}
   else if(a==='sum')sumSheet(b.dataset.k);
-  else if(a==='sumno'){sumSeen(b.dataset.k);render()}
   else if(a==='sumok')applyProposal(b.dataset.k);
-  else if(a==='wkno'||a==='wkback'){wkEdit=a==='wkno';render();$('#real')?.focus()}
-  else if(a==='wkok'){stars(e.clientX||innerWidth/2,e.clientY||innerHeight/2);confirmWeek(toConfirm(st,today())[0])}
+  else if(a==='wkno'||a==='wkback'){wkEdit=a==='wkno';weekSheet()}
+  else if(a==='wkundo'){wkUndo?.go();wkUndo=null;save();render();weekSheet()}
+  else if(a==='wkok'){const x=e.clientX||innerWidth/2,y=e.clientY||innerHeight/2;confirmWeek(toConfirm(st,today())[0]);stars(x,y)}
   else if(a==='potnew'||a==='potedit'||a==='potcancel'){potForm=a==='potnew'?'new':a==='potedit'?b.dataset.id:null;render();$('#pn')?.focus()}
   else if(a==='potdel'){const old=st.pots;st.pots=old.filter(p=>p.id!==b.dataset.id);potForm=null;save();render();toast('Quitado. Su dinero está sin asignar',()=>{st.pots=old})}
   else if(a==='new')openSheet(null);
@@ -717,7 +713,6 @@ document.addEventListener('click',async e=>{
   else if(a==='span'){span=b.dataset.s;chSel={};render();$(`[data-s="${span}"]`).focus({preventScroll:true})}
   else if(a==='pt')pick(b);
   else if(a==='nofilt'){fWeek=fCat='';render();$('#fweek').focus({preventScroll:true})}
-  else if(a==='seen'){const s=seenRen();s[b.dataset.id]=b.dataset.on;try{localStorage.setItem('orbit-seen',JSON.stringify(s))}catch(x){}render()}
   else if(a==='newfix')openSheet(null,null,true);
   else if(a==='editfx')openSheet(null,null,st.months[view].fixed.find(f=>f.id===b.dataset.id));
   else if(a==='delfx')dropFixed();
@@ -730,7 +725,7 @@ document.addEventListener('click',async e=>{
   else if(a==='early')doEarly(b.dataset.k,today());
   else if(a==='left')leftSheet(b.dataset.k);
   else if(a==='early1')doEarly(b.dataset.k,'');
-  else if(a==='earlyno'){try{localStorage.setItem('orbit-early',b.dataset.k)}catch(x){}render();toast('De acuerdo. Lo tienes en el botón de los tres puntos')}
+  else if(a==='earlyno'){try{localStorage.setItem('orbit-early',b.dataset.k)}catch(x){}shut();render();toast('De acuerdo. Lo tienes en el botón de los tres puntos')}
   else if(a==='month+'){shut();startWizard(null);scrollTo(0,0)}
   else if(a==='edit'){shut();startWizard(view);scrollTo(0,0)}
   else if(a==='month'){shut();if(!st.draft)startWizard(null);choose(b.dataset.k);scrollTo(0,0)}
@@ -740,10 +735,10 @@ document.addEventListener('click',async e=>{
   else if(a==='addfix'){d.fixed.push({id:uid(),name:'',amount:'',paid:false});save();render();$('#fn'+(d.fixed.length-1)).focus()}
   else if(a==='delfix'){d.fixed.splice(+b.dataset.i,1);save();render()}
   else if(a==='del'){const m=st.moves.find(x=>x.id===b.dataset.id);shut();m.del=true;m.upd=Date.now();if(m.bank)st.skip[m.bank]=1;save();render();toast('Movimiento borrado',()=>{m.del=false;m.upd=Date.now();if(m.bank)delete st.skip[m.bank]})}
-  else if(a==='wipe'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Sí, borrar todo';toast('Se borrará todo'+(drive.on?', también en Drive':'')+'. Pulsa otra vez para confirmarlo.')}
-  else if(a==='wipe'){const old=st;st={v:1,initial:0,months:{},moves:[],pots:[],skip:{},draft:null};view=null;tab='mes';save();render();toast('Datos borrados',()=>{st=old})}
+  else if(a==='wipe'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Sí, borrar todo';toast('Se borrará todo'+(drive.on?', también en Drive':'')+(bank.S.url?', y se desconectará el banco':'')+'. Pulsa otra vez para confirmarlo.')}
+  else if(a==='wipe'){const old=st;st={v:1,initial:0,months:{},moves:[],pots:[],skip:{},draft:null,...(old.cal?{cal:old.cal}:{})};view=null;tab='mes';for(const k of['orbit-bell','orbit-seen','orbit-sum','orbit-early'])localStorage.removeItem(k);if(bank.S.url)dropBank().then(ok=>{if(!ok)toast(BKLEFT,null,'',12000)});save();render();toast('Datos borrados',()=>{st=old})}
   else if(a==='impno'){pending=null;render()}
-  else if(a==='impyes'){st=pending;pending=null;view=null;tab='mes';save();render();toast('Copia restaurada')}
+  else if(a==='impyes'){st={...pending,skip:{...st.skip,...pending.skip},...(pending.cal||st.cal?{cal:pending.cal||st.cal}:{})};pending=null;view=null;tab='mes';save();render();toast('Copia restaurada')}
   else if(a==='file')download(b);
   else if(a==='exp'){try{await downloads.save({filename:'orbitra-copia-'+today()+'.json',data:JSON.stringify({...st,draft:null},null,1)})}catch(x){toast('No se ha descargado la copia')}}
 });
@@ -766,7 +761,8 @@ function dropFixed(){
 function confirmWeek(w,adj){
   if(!w)return;const m=st.months[w.k];let x;m.ok=[...(m.ok||[]),w.start];m.upd=Date.now();
   if(adj)st.moves.push(x={id:uid(),date:w.end,type:'semana',amount:adj,note:'Ajuste: gastos sin apuntar',upd:Date.now(),del:false});
-  wkEdit=false;save();render();toast('Pasado a ahorros: '+eur(w.left-(adj||0)),()=>{m.ok=m.ok.filter(s=>s!==w.start);m.upd=Date.now();if(x){x.del=true;x.upd=Date.now()}});
+  const txt='Pasado a ahorros: '+eur(w.left-(adj||0)),go=()=>{m.ok=m.ok.filter(s=>s!==w.start);m.upd=Date.now();if(x){x.del=true;x.upd=Date.now()}};
+  wkEdit=false;save();render();if(toConfirm(st,today()).length){wkUndo={txt,go};weekSheet()}else{wkUndo=null;if($('#sheet').open)shut();toast(txt,go)}
 }
 function choose(k){const ks=keys(),src=st.months[k]||st.months[ks.filter(x=>x<k).at(-1)||ks.at(-1)];if(st.draft.key!==k)Object.assign(st.draft,src||st.draft.key===null?fill(k,src):{});st.draft.key=k;st.draft.step=1;save();render()}
 document.addEventListener('click',e=>{const D=e.target.closest('summary')?.parentElement;if(!D?.dataset.k)return;if(D.name)document.querySelectorAll(`details[name="${D.name}"]`).forEach(x=>opened[x.dataset.k]=false);opened[D.dataset.k]=!D.open;if(!D.open)requestAnimationFrame(()=>[...D.children].slice(1).forEach(appear))});
@@ -775,7 +771,7 @@ let downOut=false;const outside=e=>{const r=$('#sheet').getBoundingClientRect();
 $('#sheet').addEventListener('pointerdown',e=>{downOut=outside(e)});
 $('#sheet').addEventListener('click',e=>{if(downOut&&outside(e))shut();downOut=false});
 $('#sheet').addEventListener('close',()=>{editId=editFx=null});
-document.addEventListener('input',e=>{const t=e.target,d=st.draft,er=$('#err');if(er)er.textContent='';
+document.addEventListener('input',e=>{const t=e.target,d=st.draft,er=$('#err');if(er)er.textContent='';if(t.id==='bkq')return drawBanks();
   if(t.dataset.d){d[t.dataset.d]=t.value.trim();if(t.dataset.d==='weekly')d.whole='';if(t.dataset.d==='whole')d.weekly='';save();live()}
   else if(t.dataset.f){d.fixed[+t.dataset.f][t.dataset.p]=t.dataset.p==='amount'?t.value.trim():t.value;if(t.dataset.p==='date')delete d.fixed[+t.dataset.f].from;save();live()}
   else if(t.id==='note'&&$('#cats')){drawSugs();const h=!catOwn&&habits(st,today()).find(h=>h.note.toLowerCase()===t.value.trim().toLowerCase());if(h&&h.cat)setCat(h.cat,false)}

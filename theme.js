@@ -1,4 +1,5 @@
 // Tema claro, oscuro o el del dispositivo. Se aplica antes de pintar la página para que no haya destellos.
+if (self !== top) document.documentElement.hidden = true; // nadie puede meter Orbitra dentro de otra página para engañar con los botones
 const theme = {
   get choice() { try { return localStorage.getItem('orbit-theme') || 'auto'; } catch (e) { return 'auto'; } },
   set(v) { try { localStorage.setItem('orbit-theme', v); } catch (e) {} this.apply(); },
