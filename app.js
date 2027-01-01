@@ -42,7 +42,7 @@ const STATE={ok:'Guardado en Drive',busy:'Sincronizando…',pending:'Pendiente d
 function showState(){drawBell();const cs=$('#calst');if(cs)cs.textContent=calState();const b=$('#syn');if(b){b.textContent=STATE[drive.state]||'';b.dataset.s=drive.state;b.hidden=!drive.on}const n=$('#synn');if(n)n.textContent=STATE[drive.state]||'';const m=$('#synm');if(m&&drive.email)m.textContent=' con '+drive.email}
 function chooseData(){return new Promise(ok=>{const D=$('#sheet');D.innerHTML=`<div style="display:grid;gap:12px"><h2 id="shh">Hay datos en los dos sitios</h2><p>Este dispositivo tiene datos y tu Drive también. ¿Qué quieres hacer?</p><button class="pri" data-c="drive">Usar los de Drive</button><button data-c="join">Juntar los dos</button><button class="txt" data-c="">Cancelar la conexión</button><small class="mut">«Usar los de Drive» sustituye lo que hay en este dispositivo.</small></div>`;
   let done=false;const end=v=>{if(done)return;done=true;D.removeEventListener('close',onx);if(D.open)D.close();D.innerHTML='';ok(v)},onx=()=>end('');D.addEventListener('close',onx);D.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>end(b.dataset.c));D.showModal()})}
-const drive=createDrive({rec:()=>rec,apply:applyRec,busy,status:()=>showState(),choose:chooseData,events:()=>calEvents(st,today(),eur),cal:()=>st.cal||'',setCal:id=>{if(id)st.cal=id;else delete st.cal;save()},leave:()=>{try{sessionStorage.setItem('orbit-ui',JSON.stringify({tab,view}))}catch(e){}}});
+const drive=createDrive({rec:()=>rec,apply:applyRec,busy,status:()=>showState(),choose:chooseData,events:()=>calEvents(st,today(),eur),cal:()=>st.cal||'',setCal:id=>{if(id)st.cal=id;else delete st.cal;save()},leave:()=>{try{sessionStorage.setItem('orbit-ui',JSON.stringify({tab,view,conf:$('#conf').open}))}catch(e){}}});
 const bank=createBank({today,changed:()=>{if($('#bankl')){if(!document.activeElement?.closest('#sheet select'))drawBank()}else if(!busy())render()}});
 function toast(msg,undo,label='Deshacer',ms=6000){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?`<button>${label}</button>`:'<span></span>'}`;t.hidden=false;if(undo)t.querySelector('button').onclick=()=>{undo();save();t.hidden=true;render()};clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,ms)}
 const cur=()=>monthOf(st,today()); // mes en curso, que puede haber empezado antes del día 1
@@ -79,7 +79,7 @@ function welcome(){
   const row=(i,t,x,at,done)=>`<div class="wl row">${badge(i)}<p class="g"><strong>${t}</strong><br><small class="mut">${x}</small></p>${done?'<span class="good wd">Listo</span>':`<button ${at} aria-label="Conectar ${t}">Conectar</button>`}</div>`;
   return `<div class="wz"><h1>Te damos la bienvenida a Orbitra</h1><p class="mut">Reparte tu nómina, apunta tus gastos y mira cómo crecen tus ahorros.</p>
   <button class="pri" data-a="begin">Empezar</button><button data-a="tour">Ver cómo funciona en un minuto</button>
-  <div class="wls"><h2>Conecta lo que quieras</h2><p class="mut"><small>Todo es opcional. Si no conectas nada, tus datos se quedan solo en este dispositivo. Puedes cambiarlo cuando quieras en Ajustes.</small></p>
+  <div class="wls"><h2>Conecta lo que quieras</h2><p class="mut"><small>Todo es opcional. Si no conectas nada, tus datos se quedan solo en este dispositivo. Puedes cambiarlo cuando quieras en Ajustes, el engranaje de arriba.</small></p>
   ${drive.ready?row('cloud','Google Drive','Copia en tu nube y en todos tus dispositivos.','data-a="glogin"',drive.on)+row('cal','Google Calendar','Avisos antes de cada pago.','data-a="gcal"',drive.cal):''}${row('bank','Mi banco',bank.on?'Tu saldo y tus movimientos.':beta+' Tu saldo y tus movimientos, si tu banco lo permite.','data-a="bkset"',bank.on)}</div>${drive.on?'<p class="mut" id="synn" role="status"></p>':''}
   <label>¿Tienes una copia? Restáurala<input type="file" id="imp" accept=".json,application/json"></label><p class="mut"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no mueve dinero y no pide contraseñas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p></div>`;
 }
@@ -469,7 +469,7 @@ function linkBank(){
 }
 // Ya hay permiso: se empieza a leer desde el primer día del mes en curso.
 async function bankReady(quiet){
-  bankFrom();bank.keep({other:0});if($('#bkform')){shut();tab='mes';view=cur()}if(!busy())render();await bank.read();
+  bankFrom();bank.keep({other:0});if($('#bkform')){shut();shutConf();tab='mes';view=cur()}if(!busy())render();await bank.read();
   if(!quiet&&!bank.S.err)toast('Banco conectado');
 }
 // Vuelta desde la página del banco.
@@ -689,9 +689,10 @@ function gra(){
   <div class="more">${table}</div>${compare(ks,t)}`;
 }
 // ---- Ajustes: tres grupos de filas que se abren. A la derecha, cómo está cada cosa. ----
+const icoGear='<path d="M10.2 5.2L10.4 2.5L13.6 2.5L13.8 5.2L15.5 5.9L17.6 4.2L19.8 6.4L18.1 8.5L18.8 10.2L21.5 10.4L21.5 13.6L18.8 13.8L18.1 15.5L19.8 17.6L17.6 19.8L15.5 18.1L13.8 18.8L13.6 21.5L10.4 21.5L10.2 18.8L8.5 18.1L6.4 19.8L4.2 17.6L5.9 15.5L5.2 13.8L2.5 13.6L2.5 10.4L5.2 10.2L5.9 8.5L4.2 6.4L6.4 4.2L8.5 5.9z"/><circle cx="12" cy="12" r="3"/>';
 const THEMES={light:'Claro',dark:'Oscuro',auto:'Automático'};
 const row1=(k,i,t,v,body,force)=>`<details data-k="a-${k}" ${force||opened['a-'+k]?'open':''}><summary class="row"><span class="g">${badge(i)}${t}</span><small class="mut" id="v-${k}">${v}</small></summary><div class="ab">${body}</div></details>`;
-const aju=()=>`<div class="row top"><h1>Ajustes</h1></div><div class="cols aj" style="margin-top:0">
+const aju=()=>`<div class="aj">
 <section aria-labelledby="ag1"><h2 id="ag1">Conexiones</h2>
  ${row1('drive','cloud','Google Drive',drive.on?'Conectado':'Sin conectar',`${!drive.ready?'<p>Falta el ID de cliente de Google en el archivo config.js. Hasta entonces, los datos se guardan solo en este dispositivo.</p>':drive.on?`<p>Conectado<span id="synm">${drive.email?' con '+esc(drive.email):''}</span>. Tus datos están en el archivo <strong>orbit-datos.json</strong> de tu Drive.</p><p class="mut" id="synn" role="status"></p><div class="btns"><button data-a="syn">Sincronizar ahora</button><button data-a="goff">Desconectar</button></div><p class="mut"><small>«Desconectar» afecta a este dispositivo. Para retirar el permiso en todos, entra en <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">tu cuenta de Google</a>.</small></p>`:'<p>Ahora tus datos están solo en este dispositivo. Conéctalo para ver lo mismo en el PC y en el móvil. Orbitra solo podrá ver el archivo que ella misma cree.</p><button class="pri" data-a="glogin">Conectar con Google Drive</button>'}`)}
  ${drive.ready?row1('cal','cal','Avisos en Calendar',drive.cal?'Activados':'Desactivados',calSet()):''}
@@ -706,7 +707,12 @@ const aju=()=>`<div class="row top"><h1>Ajustes</h1></div><div class="cols aj" s
  ${row1('help','help','Tutorial y novedades','Versión '+VER,`<p class="mut"><small>Un recorrido de un minuto por cada apartado, con datos inventados. No cambia nada de lo tuyo.</small></p><div class="btns"><button data-a="tour">Ver el tutorial</button><button data-a="bnews">Novedades de la ${VER}</button></div>`)}</section></div>
  <p class="mut aend"><small>Orbitra es una app personal para llevar tus gastos y ahorros. No es un banco, no pide contraseñas ni datos de tarjetas. <a href="privacidad.html">Privacidad</a> · <a href="condiciones.html">Condiciones</a></small></p>`;
 // Abre Ajustes por un apartado concreto.
-function goSet(k){tab='aju';opened['a-'+k]=true;render();const e=$(`[data-k="a-${k}"]`);if(e){e.scrollIntoView({block:'center'});e.querySelector('summary').focus({preventScroll:true})}}
+function goSet(k){opened['a-'+k]=true;openConf();const e=$(`#conf [data-k="a-${k}"]`);if(e){e.scrollIntoView({block:'center'});e.querySelector('summary').focus({preventScroll:true})}}
+// Ajustes es una ventana propia. Lo que se abre desde ella (banco, borrar, tutorial) sale encima y al cerrarlo se vuelve a Ajustes.
+const conf=$('#conf'),drawConf=()=>{const y=conf.scrollTop;$('#cfb').innerHTML=aju();conf.scrollTop=y};
+function openConf(){drawConf();if(!conf.open){conf.append($('#toast'));conf.showModal();conf.scrollTop=0;conf.querySelector('.x').focus({preventScroll:true})}showState()}
+const shutConf=()=>{if(conf.open)conf.close()};
+conf.addEventListener('close',()=>{document.body.append($('#toast'));$('#cfb').innerHTML='';pending=null});
 // ---- Borrar datos: se elige qué, se confirma y se puede deshacer unos segundos. ----
 let wp=null; // lo elegido: {m: mes o '*', months, moves, pots, initial, bank, cal}
 function wipeList(){
@@ -738,7 +744,7 @@ function wipeSheet(sure){
 }
 function wipeDo(){
   const w=wp,old=st,data=w.months||w.moves||w.pots||w.initial;wp=null;shut();
-  if(data){st=wiped(w);if(!keys().length){tab='mes';for(const k of['orbit-bell','orbit-sum','orbit-early'])localStorage.removeItem(k)}view=null;save()}
+  if(data){st=wiped(w);if(!keys().length){shutConf();tab='mes';for(const k of['orbit-bell','orbit-sum','orbit-early'])localStorage.removeItem(k)}view=null;save()}
   const jobs=[];if(w.bank)jobs.push(dropBank().then(ok=>ok?'':BKLEFT));if(w.cal)jobs.push(drive.calOff().then(ok=>ok?'':'No se ha podido borrar el calendario «Orbitra». Bórralo desde Google Calendar.'));
   render();scrollTo(0,0);if(data)toast('Datos borrados',()=>{const {cal,link}=st;st=old;if(w.cal)st.cal=cal;st.link=link},'Deshacer',12000);
   Promise.all(jobs).then(r=>{const m=r.filter(Boolean).join(' ');if(jobs.length&&!data||m){render();toast(m||'Conexión borrada',null,'',m?12000:6000)}});
@@ -806,16 +812,18 @@ async function checkNewer(){
 function render(){
   const old=shown===tab+view+!!st.draft?heroes():null;
   pickView();const wz=!!st.draft||!view;if(!view&&!st.draft)st.draft={step:0,key:null,...fill(null,null)};
-  $('#nav').hidden=wz&&tab!=='aju';
+  $('#nav').hidden=wz;
   const tb=(k,v,p)=>`<button data-a="tab" data-t="${k}" ${k===tab?'aria-current="page"':''}>${ic(p)}${v}</button>`;
-  $('#nav .wrap').innerHTML=tb('mes','Inicio','<path d="M4 11l8-7 8 7v9H4z"/>')+tb('mov','Historial','<path d="M5 6h14M5 12h14M5 18h9"/>')+(view?`<button class="add" data-a="new">${ic('<path d="M12 5v14M5 12h14"/>')}<span>Añadir</span></button>`:'')+tb('aho','Ahorros','<path d="M4 8h16v11H4zM4 8l11-4v4M16 13.5h.01"/>')+tb('gra','Gráficas','<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>')+tb('aju','Ajustes','<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/>');
-  app.innerHTML=(canSave?'':'<p class="note bad" role="alert" style="margin-bottom:16px">Este dispositivo no está guardando los datos. Lo que apuntes se perderá al cerrar.</p>')+(wz&&!pending?wizard():pending?aju():{mes,mov,aho,gra,aju}[tab]());
-  $('#hdr').hidden=wz;live();showState();shown=tab+view+!!st.draft;if(old)settle(old);
+  $('#nav .wrap').innerHTML=tb('mes','Inicio','<path d="M4 11l8-7 8 7v9H4z"/>')+tb('mov','Historial','<path d="M5 6h14M5 12h14M5 18h9"/>')+(view?`<button class="add" data-a="new">${ic('<path d="M12 5v14M5 12h14"/>')}<span>Añadir</span></button>`:'')+tb('aho','Ahorros','<path d="M4 8h16v11H4zM4 8l11-4v4M16 13.5h.01"/>')+tb('gra','Gráficas','<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>');
+  app.innerHTML=(canSave?'':'<p class="note bad" role="alert" style="margin-bottom:16px">Este dispositivo no está guardando los datos. Lo que apuntes se perderá al cerrar.</p>')+(wz?wizard():{mes,mov,aho,gra}[tab]());
+  $('#hdr').hidden=wz;$('#gear').innerHTML=ic(icoGear);if(conf.open)drawConf();live();showState();shown=tab+view+!!st.draft;if(old)settle(old);
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,d=st.draft;if(b.dataset.n&&b.classList.contains('mi'))shut();
   if(a==='tab'){const go=tab!==b.dataset.t;tab=b.dataset.t;wkEdit=false;potForm=null;render();scrollTo(0,0);if(go)appear(app)}
   else if(a==='bell')bellSheet();
+  else if(a==='conf')openConf();
+  else if(a==='confx')shutConf();
   else if(BELL[a])BELL[a](b);
   else if(a==='tour')tour.open($('#sheet'),shut,st.draft?'Empezar':'Terminar');
   else if(a==='afford')affordSheet();
@@ -869,8 +877,8 @@ document.addEventListener('click',async e=>{
   else if(a==='delfix'){d.fixed.splice(+b.dataset.i,1);save();render()}
   else if(a==='del'){const m=st.moves.find(x=>x.id===b.dataset.id);shut();m.del=true;m.upd=Date.now();if(m.bank)st.skip[m.bank]=1;save();render();toast('Movimiento borrado',()=>{m.del=false;m.upd=Date.now();if(m.bank)delete st.skip[m.bank]})}
   else if(WIPE[a])WIPE[a]();
-  else if(a==='impno'){pending=null;render()}
-  else if(a==='impyes'){st={...pending,skip:{...st.skip,...pending.skip},...(pending.cal||st.cal?{cal:pending.cal||st.cal}:{}),link:st.link};pending=null;view=null;tab='mes';save();render();toast('Copia restaurada')}
+  else if(a==='impno'){pending=null;if(view)drawConf();else shutConf()}
+  else if(a==='impyes'){st={...pending,skip:{...st.skip,...pending.skip},...(pending.cal||st.cal?{cal:pending.cal||st.cal}:{}),link:st.link};shutConf();view=null;tab='mes';save();render();toast('Copia restaurada')}
   else if(a==='file')download(b);
   else if(a==='exp'){try{await downloads.save({filename:'orbitra-copia-'+today()+'.json',data:JSON.stringify({...st,draft:null,link:undefined},null,1)})}catch(x){toast('No se ha descargado la copia')}}
 });
@@ -899,9 +907,8 @@ function confirmWeek(w,adj){
 function choose(k){const ks=keys(),src=st.months[k]||st.months[ks.filter(x=>x<k).at(-1)||ks.at(-1)];if(st.draft.key!==k)Object.assign(st.draft,src||st.draft.key===null?fill(k,src):{});st.draft.key=k;st.draft.step=1;save();render()}
 document.addEventListener('click',e=>{const D=e.target.closest('summary')?.parentElement;if(!D?.dataset.k)return;if(D.name)document.querySelectorAll(`details[name="${D.name}"]`).forEach(x=>opened[x.dataset.k]=false);opened[D.dataset.k]=!D.open;if(!D.open)requestAnimationFrame(()=>[...D.children].slice(1).forEach(appear))});
 // Se cierra solo si se pulsa y se suelta fuera: ni en el borde interior ni al arrastrar para seleccionar texto.
-let downOut=false;const outside=e=>{const r=$('#sheet').getBoundingClientRect();return e.target.id==='sheet'&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
-$('#sheet').addEventListener('pointerdown',e=>{downOut=outside(e)});
-$('#sheet').addEventListener('click',e=>{if(downOut&&outside(e))shut();downOut=false});
+let downOut=false;const outside=e=>{const r=e.target.getBoundingClientRect();return (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+for(const [D,end] of[[$('#sheet'),shut],[conf,shutConf]]){D.addEventListener('pointerdown',e=>{downOut=e.target===D&&outside(e)});D.addEventListener('click',e=>{if(downOut&&e.target===D&&outside(e))end();downOut=false})}
 $('#sheet').addEventListener('close',()=>{editId=editFx=null});
 document.addEventListener('input',e=>{const t=e.target,d=st.draft,er=$('#err');if(er)er.textContent='';if(t.id==='bkq')return drawBanks();
   if(t.dataset.d){d[t.dataset.d]=t.value.trim();if(t.dataset.d==='weekly')d.whole='';if(t.dataset.d==='whole')d.weekly='';save();live()}
@@ -935,7 +942,7 @@ document.addEventListener('change',async e=>{const t=e.target;if(t.id==='bkpem')
     if(l0&&!left()){const r=$('.fsum').getBoundingClientRect();stars(r.left+r.width/2,Math.max(80,r.top+20))}
     fx(ck,[{transform:'scale(1)'},{transform:'scale(1.25)'},{transform:'scale(1)'}],240);
     const gap=f.year&&f.paid?f.year-reserve(st,f.id,view).before:0;if(gap>0)toast(`Tenías ${eur(f.year-gap)} apartados. Apunta los ${eur(gap)} que faltan como gasto de Extras o de Ahorros.`)}
-  else if(t.id==='imp'&&t.files[0]){try{const o=JSON.parse(await t.files[0].text());pending=['orbit','growallet'].includes(o.app)?unflat(readRec(JSON.stringify(o))):clean(o);render()}catch(x){toast('Ese archivo no es una copia válida de esta aplicación')}}
+  else if(t.id==='imp'&&t.files[0]){try{const o=JSON.parse(await t.files[0].text());pending=['orbit','growallet'].includes(o.app)?unflat(readRec(JSON.stringify(o))):clean(o);openConf()}catch(x){toast('Ese archivo no es una copia válida de esta aplicación')}}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&st.draft&&e.target.matches('.wz input:not([type=file])')){e.preventDefault();next()}});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='aff')return document.activeElement.blur(); // recoge el teclado y deja ver la respuesta
@@ -975,11 +982,11 @@ downloads={async save({filename,data}){
   if(/iPad|iPhone|iPod/.test(navigator.userAgent)&&navigator.canShare?.({files:[f]}))try{return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')throw {code:'declined'}}
   const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),6e4);
 }};
-try{const u=JSON.parse(sessionStorage.getItem('orbit-ui'));if(u){if(['mes','mov','aho','gra','aju'].includes(u.tab))tab=u.tab;view=u.view;sessionStorage.removeItem('orbit-ui')}}catch(e){}
+let back=false;try{const u=JSON.parse(sessionStorage.getItem('orbit-ui'));if(u){if(['mes','mov','aho','gra'].includes(u.tab))tab=u.tab;view=u.view;back=u.conf;sessionStorage.removeItem('orbit-ui')}}catch(e){}
 const quick=new URLSearchParams(location.search).get('nuevo')==='gasto';if(quick)history.replaceState(null,'',location.pathname+location.hash);
 const msg=drive.back();
 render();if(quick&&!st.draft){const c=canEarly(st,today())||cur();if(st.months[c]){view=c;tab='mes';render();openSheet(null)}else toast('Prepara primero '+mName(c)+' para apuntar gastos.')}
-if(msg)toast(msg);else if(!quick)tellNews();
+if(back&&view)openConf();if(msg)toast(msg);else if(!quick)tellNews();
 drive.sync();
 bankBack();document.addEventListener('visibilitychange',()=>{if(!document.hidden)bank.wake()});setInterval(()=>{if(!document.hidden)bank.wake()},6e5);
 navigator.storage?.persist?.();

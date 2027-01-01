@@ -11,3 +11,8 @@ const theme = {
 };
 theme.apply();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => theme.apply());
+// Portada al abrir la app instalada: el fondo del icono crece hasta llenar la pantalla. No sale al recargar, al volver de Google o del banco, ni con animaciones reducidas.
+if (matchMedia('(display-mode: standalone)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches && !location.search && !location.hash && performance.getEntriesByType('navigation')[0]?.type !== 'reload') {
+  document.documentElement.classList.add('opening');
+  document.addEventListener('animationend', e => { if (e.target.id === 'splash') { document.documentElement.classList.remove('opening'); e.target.remove(); } });
+}
