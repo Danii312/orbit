@@ -11,8 +11,33 @@ const theme = {
 };
 theme.apply();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => theme.apply());
-// Portada al abrir la app instalada: el fondo del icono a pantalla completa durante un momento. No sale al recargar, al volver de Google o del banco, ni con animaciones reducidas.
-if (matchMedia('(display-mode: standalone)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches && !location.search && !location.hash && performance.getEntriesByType('navigation')[0]?.type !== 'reload') {
-  document.documentElement.classList.add('opening');
-  document.addEventListener('animationend', e => { if (e.target.id === 'splash') { document.documentElement.classList.remove('opening'); e.target.remove(); } });
-}
+// Portada al abrir la app instalada: el fondo del icono a pantalla completa durante un momento.
+// El tiempo cuenta desde que la página ya se ve: antes corría mientras Android aún mostraba su propia pantalla de carga.
+// También sale al volver tras 5 minutos fuera, porque Android suele dejar la app en memoria y no la carga de nuevo.
+// No sale al recargar a mano, al volver de Google o del banco, ni con una ventana abierta. Con animaciones reducidas sale quieta.
+(() => {
+  const installed = matchMedia('(display-mode: standalone)'), root = document.documentElement, AWAY = 3e5;
+  const seen = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const visible = () => new Promise(r => { const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } }; document.addEventListener('visibilitychange', f); f(); });
+  const painted = () => new Promise(r => { setTimeout(r, 800); try { new PerformanceObserver(r).observe({ type: 'paint', buffered: true }); } catch (e) {} });
+  const ready = new Promise(r => document.addEventListener('DOMContentLoaded', r));
+  let on = false;
+  async function open() {
+    if (on) return;
+    on = true; root.classList.add('opening');
+    await ready; await visible(); await painted(); await seen();
+    const el = document.getElementById('splash');
+    el.classList.add('go');
+    setTimeout(() => { root.classList.remove('opening'); el.classList.remove('go'); on = false; }, 2000);
+  }
+  // Una recarga a mano sale de la página justo antes de volver a entrar; cuando la recarga Android, no.
+  let left = 0, out = 0;
+  try { left = +sessionStorage.getItem('orbit-out') || 0; } catch (e) {}
+  addEventListener('pagehide', () => { try { sessionStorage.setItem('orbit-out', Date.now()); } catch (e) {} });
+  const byHand = performance.getEntriesByType('navigation')[0]?.type === 'reload' && Date.now() - left < 1e4;
+  if (installed.matches && !location.search && !location.hash && !byHand) open();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) out = Date.now();
+    else if (out && Date.now() - out >= AWAY && installed.matches && !document.querySelector('dialog[open]')) open();
+  });
+})();
