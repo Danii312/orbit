@@ -17,7 +17,7 @@ const NEWS=[
     'Descarga de cada mes en Excel o PDF, y copia de seguridad de todos tus datos.',
     'Tema claro, oscuro o automático, y un tutorial de un minuto con datos inventados.'],
    mejor:['Ajustes se abre desde el engranaje, junto a la campanita, y deja más sitio en la barra de abajo.',
-    'Al abrir la app instalada, el fondo de galaxia del icono crece hasta llenar la pantalla.',
+    'Al abrir la app instalada, el fondo de galaxia del icono llena toda la pantalla.',
     'Cada tipo de dinero tiene su color: amarillo para el día a día, violeta para extras y verde para ahorros.',
     'Al borrar datos eliges qué, con confirmación y opción de deshacer.',
     'Textos y botones mejor ajustados en móviles pequeños.'],

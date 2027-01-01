@@ -814,7 +814,7 @@ function render(){
   pickView();const wz=!!st.draft||!view;if(!view&&!st.draft)st.draft={step:0,key:null,...fill(null,null)};
   $('#nav').hidden=wz;
   const tb=(k,v,p)=>`<button data-a="tab" data-t="${k}" ${k===tab?'aria-current="page"':''}>${ic(p)}${v}</button>`;
-  $('#nav .wrap').innerHTML=tb('mes','Inicio','<path d="M4 11l8-7 8 7v9H4z"/>')+tb('mov','Historial','<path d="M5 6h14M5 12h14M5 18h9"/>')+(view?`<button class="add" data-a="new">${ic('<path d="M12 5v14M5 12h14"/>')}<span>Añadir</span></button>`:'')+tb('aho','Ahorros','<path d="M4 8h16v11H4zM4 8l11-4v4M16 13.5h.01"/>')+tb('gra','Gráficas','<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>');
+  $('#nav .wrap').innerHTML=tb('mes','Inicio','<path d="M4 11l8-7 8 7v9H4z"/>')+tb('aho','Ahorros','<path d="M4 8h16v11H4zM4 8l11-4v4M16 13.5h.01"/>')+(view?`<button class="add" data-a="new">${ic('<path d="M12 5v14M5 12h14"/>')}<span>Añadir</span></button>`:'')+tb('mov','Historial','<path d="M5 6h14M5 12h14M5 18h9"/>')+tb('gra','Gráficas','<path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/>');
   app.innerHTML=(canSave?'':'<p class="note bad" role="alert" style="margin-bottom:16px">Este dispositivo no está guardando los datos. Lo que apuntes se perderá al cerrar.</p>')+(wz?wizard():{mes,mov,aho,gra}[tab]());
   $('#hdr').hidden=wz;$('#gear').innerHTML=ic(icoGear);if(conf.open)drawConf();live();showState();shown=tab+view+!!st.draft;if(old)settle(old);
 }
