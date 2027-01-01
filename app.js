@@ -368,7 +368,12 @@ const BANK={
     bankDo([[t,v]],`${t.note}: ${({no:'no se cuenta',same:'ya estaba apuntado',fixed:'gasto fijo pagado'})[v]||(t.inc?`a ${WHERE[v].toLowerCase()}`:whereOf(monthOf(st,t.date) in st.months?monthOf(st,t.date):cur(),v).toLowerCase())}`)},
   bkall(){const l=bkList().filter(t=>t.sug&&t.ready).map(t=>[t,t.sug]);bankDo(l,`${l.length} movimientos revisados`)},
   bkundo(){bkUndo?.go();bkUndo=null;save();drawBank();render()},
-  bkpick(b){bank.keep({want:b.dataset.b,step:bank.S.key?2:1,sub:0,man:0,pend:null});connectSheet()},bkall2(){bkAll=true;drawBanks()},bkother(){bank.keep({other:1});connectSheet()},
+  // Si ya se sabe el correo, el enlace se pide al elegir el banco. La pantalla anterior lo avisa y deja usar otro.
+  async bkpick(b){
+    const em=!bank.S.key&&!bkAsk&&bkMail();bank.keep({want:b.dataset.b,step:bank.S.key?2:1,sub:0,man:0,pend:null});bkAsk=false;if(!em)return connectSheet();
+    await bkTry(async()=>{try{await bank.mail(em);bank.keep({sub:1})}finally{connectSheet()}});
+  },
+  bkask(b){bkAsk=true;b.closest('p').textContent='Elige tu banco y te preguntará el correo.'},bkall2(){bkAll=true;drawBanks()},bkother(){bank.keep({other:1});connectSheet()},
   // Sin esperar: el navegador abre la página a la vez que se copia.
   bkcopen(){navigator.clipboard?.writeText(HERE).then(()=>bkSay('Enlace copiado. Lo pegarás en el paso siguiente.'),()=>bkSay('No se ha podido copiar. Podrás copiarlo en el paso siguiente.'))},
   async bkcp(b){try{await navigator.clipboard.writeText(b.dataset.v);document.querySelectorAll('.cpy button').forEach(x=>x.textContent='Copiar');b.textContent='Copiado'}catch(e){bkSay('No se ha podido copiar. Selecciónalo con el dedo o el ratón.')}},
@@ -376,7 +381,7 @@ const BANK={
   bkoff(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sí, desconectar';return toast('Se borrará la conexión en todos tus dispositivos. Lo que ya apuntaste se queda.')}dropBank().then(ok=>{render();toast(ok?'Banco desconectado':BKLEFT,null,'',12000)})},
   bkhand(){bank.keep({man:1,sub:0});connectSheet()},
   async bkmailgo(){await bkTry(async()=>{await bank.mail(bank.S.email);bkSay('Enlace enviado. Usa el del último correo.')})},
-  async bkpaste(){let t='';try{t=await navigator.clipboard.readText()}catch(e){bkSay('El navegador no deja pegar con el botón. Pégalo en el recuadro.');return $('#bklink').focus()}$('#bklink').value=t.trim();bankSubmit(1)},
+  async bkpaste(){let t='';try{t=await navigator.clipboard.readText()}catch(e){bkSay('El navegador no deja pegar con el botón. Pégalo en el recuadro.');return $('#bklink').focus()}bkOld=$('#bklink').value=t.trim();bankSubmit(1)},
   bkdone(){return bkLinked()},
   bknext(){bank.keep({sub:(bank.S.sub||0)+1});connectSheet()},
   bkback(){const s=bkStep(),u=bank.S.sub||0;if(s===1&&bank.S.pend)bank.keep({pend:null,sub:1});bank.keep(s===1&&u?{sub:u-1}:s===1&&bank.S.man?{man:0}:{step:Math.max(0,s-1),sub:0});connectSheet()},
@@ -389,17 +394,25 @@ const bankSet=()=>bank.on?`<p>Conectado a ${esc(bank.name||'tu banco')}${bank.un
 const bkTell=m=>$('#sheet').open?bkSay(m):toast(m);
 const bkSay=m=>{const e=$('#err');if(e){e.textContent=m;e.className='note'}};
 // ¿Está ya enlazado el banco? Se mira al pulsar el botón y también al volver a Orbitra.
-let bkLook=false;
+let bkLook=false,bkAsk=false,bkRun=false,bkOld='';
+const bkMail=()=>drive.email||bank.S.email||'',bkCode=/oobCode(?:=|%3D|%253D)[\w-]{10,}/i;
 async function bkLinked(auto){
   if(bkLook)return;bkLook=true;
   try{await bkTry(async()=>{
     if(bank.S.pend)try{await bank.enrolled()}catch(e){if(e.message!=='activar')throw e;const d=$('#bkform .mdet');if(d&&!auto)d.open=true;
       throw Error(auto?'Tu banco todavía no está enlazado. Si ya has terminado, espera un momento y pulsa «Ya está enlazado».':'Enable Banking dice que tu banco todavía no está enlazado. Termina ese paso en su web y vuelve a pulsar «Ya está enlazado».')}
-    await bankNext();
+    await bankNext(true);
   })}finally{bkLook=false}
 }
+// Al volver del correo con el enlace copiado, se pega solo si el navegador ya tiene permiso. Solo mira en esa pantalla y solo acepta ese enlace.
+async function bkClip(){
+  if(!$('#bklink')||$('#bklink').value||bkRun||!document.hasFocus())return;
+  try{if((await navigator.permissions.query({name:'clipboard-read'})).state!=='granted')return;const t=(await navigator.clipboard.readText()).trim(),i=$('#bklink');if(!i||i.value||t===bkOld||!bkCode.test(t))return;bkOld=i.value=t;bankSubmit(1)}catch(e){}
+}
+addEventListener('focus',bkClip);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#bkform [data-a=bkdone]')&&bank.S.pend)bkLinked(true)});
-async function bkTry(f){const D=$('#sheet'),bs=[...D.querySelectorAll('button:not(.x)')];bs.forEach(b=>b.disabled=true);bkSay('Un momento…');$('#err')?.scrollIntoView({block:'nearest'});try{await f()}catch(e){const n=$('#err');if(n){n.className='bad';n.innerHTML=bankErr(e.message);n.scrollIntoView({block:'nearest'})}}bs.forEach(b=>b.disabled=false)}
+async function bkTry(f){if(bkRun)return;bkRun=true;try{await bkDo(f)}finally{bkRun=false}}
+async function bkDo(f){const D=$('#sheet'),bs=[...D.querySelectorAll('button:not(.x)')];bs.forEach(b=>b.disabled=true);bkSay('Un momento…');$('#err')?.scrollIntoView({block:'nearest'});try{await f()}catch(e){const n=$('#err');if(n){n.className='bad';n.innerHTML=bankErr(e.message);n.scrollIntoView({block:'nearest'})}}bs.forEach(b=>b.disabled=false)}
 // Conectar: elegir el banco, darse de alta en Enable Banking y dar permiso.
 // Cada paso sigue solo en cuanto tiene lo que necesita.
 const EB='https://enablebanking.com/';
@@ -407,7 +420,7 @@ const bkStep=()=>{const B=bank.S;return B.on?2:B.step??0};
 const bkLive=n=>n&&(bank.S.banks||[]).find(b=>bankKey(b.n)===bankKey(n));
 const bkLogo=n=>{const t=TOPKEY[bankKey(n)];return`<i class="bl" style="background:${t?t.c:'#4d4a63'}" aria-hidden="true">${t?t.t:esc(n.replace(/^(banco|caja rural|caixa rural)( de)? /i,'')[0].toUpperCase())}</i>`};
 function connectSheet(){
-  const D=$('#sheet'),B=bank.S,s=bkStep(),man=!!B.man,u=s!==1?0:man?B.sub||0:B.pend?2:B.sub&&B.email?1:0,last=man?5:4,at=s===2?last:s+u,em=drive.email,me=B.want||'',live=bkLive(me);
+  const D=$('#sheet'),B=bank.S,s=bkStep(),man=!!B.man,u=s!==1?0:man?B.sub||0:B.pend?2:B.sub&&B.email?1:0,last=man?5:4,at=s===2?last:s+u,em=bkMail(),me=B.want||'',live=bkLive(me);
   const field=(k,t,v)=>`<div class="cpy row"><span class="g"><small class="mut">${t}</small><b>${esc(v)}</b></span><button type="button" data-a="bkcp" data-v="${esc(v)}" aria-label="Copiar ${t}">Copiar</button></div>`;
   const next=t=>`<button type="button" ${u?'class="pri" ':''}data-a="bknext">${t}</button>`,web=`<a class="txt" href="${EB}cp/applications" target="_blank" rel="noopener">Volver a Enable Banking</a>`;
   const pick=`<label for="bkq">Busca tu banco<input id="bkq" type="search" autocomplete="off" placeholder="Nombre del banco"></label><div class="bks" id="bks"></div>`;
@@ -420,11 +433,11 @@ function connectSheet(){
     ()=>`<h3>Elige el archivo .pem</h3><p>Está en tus descargas. Si hay varios, elige el último. No se lo mandes a nadie: es la llave para leer tus cuentas.</p><label class="btn pri" for="bkpem">Elegir el archivo</label><p id="err" role="status"></p><input type="file" id="bkpem" class="sr"><label for="bkapp" id="bkal" hidden>ID de la aplicación<input id="bkapp" autocomplete="off"></label><button class="pri" id="bkok" hidden>Reintentar</button><p class="mut"><small>Se queda en tu dispositivo${drive.on?' y en tu Drive':''}, y no permite mover dinero.</small></p>`
   ];
   const P=[
-   ()=>`${trial()}<p>Elige tu banco. Orbitra solo podrá leer: no puede mover dinero ni ve tu contraseña.</p>${pick}<details class="mdet"><summary>Ya lo conecté en otro dispositivo</summary><p class="mut"><small>Si usas Google Drive en los dos, se conecta solo. Si no, pega aquí el código que copiaste en Ajustes. No pegues nunca uno que te haya mandado otra persona.</small></p><label for="bkurl">Código<input id="bkurl" autocomplete="off"></label><button class="pri">Conectar</button></details>`,
+   ()=>`${trial()}<p>Elige tu banco. Orbitra solo podrá leer: no puede mover dinero ni ve tu contraseña.</p>${!B.key&&em?`<p class="mut"><small>Al elegirlo, Enable Banking, la empresa que lee tu banco por ti, te escribirá a <b>${esc(em)}</b>. Si no tienes cuenta allí, se crea gratis con ese correo y aceptas sus <a href="${EB}terms" target="_blank" rel="noopener">condiciones</a>. <button type="button" class="txt" data-a="bkask">Usar otro correo</button></small></p>`:''}${pick}<details class="mdet"><summary>Ya lo conecté en otro dispositivo</summary><p class="mut"><small>Si usas Google Drive en los dos, se conecta solo. Si no, pega aquí el código que copiaste en Ajustes. No pegues nunca uno que te haya mandado otra persona.</small></p><label for="bkurl">Código<input id="bkurl" autocomplete="off"></label><button class="pri">Conectar</button></details>`,
    ()=>(man?hand:[
     ()=>`<h3>Crea tu acceso</h3><p>Enable Banking es la empresa que lee tu banco por ti. Es gratis para tus propias cuentas.</p><label for="bkmail">Tu correo<input id="bkmail" type="email" autocomplete="email" value="${esc(B.email||em)}"></label><button class="pri">Mandarme el enlace</button><p class="mut"><small>Si no tienes cuenta en Enable Banking, se crea con este correo y aceptas sus <a href="${EB}terms" target="_blank" rel="noopener">condiciones</a>.</small></p>${byHand}`,
-    ()=>`<h3>Pega el enlace del correo</h3><p>Enable Banking te ha escrito a <b>${esc(B.email||'')}</b>. <b>No abras el enlace, cópialo:</b> en el móvil, mantenlo pulsado; en el ordenador, usa el botón derecho.</p><button type="button" class="pri" data-a="bkpaste">Pegar el enlace</button><label for="bklink">O pégalo aquí<input id="bklink" autocomplete="off"></label><button>Continuar</button><details class="mdet"><summary>Ya lo he abierto</summary><p>Saldrá una página que no carga. Es normal: copia su dirección y pégala aquí.</p></details><p class="mut"><small>Orbitra lo usa una sola vez, para crear tu aplicación de solo lectura. No guarda el acceso a tu cuenta. No pegues ese enlace en ningún otro sitio.</small></p><button type="button" class="txt" data-a="bkmailgo">Mandarme otro enlace</button>${byHand}`,
-    ()=>`<h3>Enlaza tu banco</h3>${B.pend?.url?`<p>Da permiso en ${me?`<b>${esc(me)}</b>`:'tu banco'}. Cuando termines, vuelve a Orbitra.</p><p class="mut"><small>La primera vez son dos permisos: este para enlazar el banco y otro para leerlo. Al renovarlo, solo uno.</small></p><a class="btn pri" href="${esc(B.pend.url)}" target="_blank" rel="noopener">Abrir mi banco</a>`:linkHand}<button type="button" ${B.pend?.url?'':'class="pri" '}data-a="bkdone">Ya está enlazado</button><p id="err" role="status"></p>${B.pend?.url?`<details class="mdet"><summary>No ha funcionado</summary><p>Si la app de tu banco se cierra sin preguntarte nada o sale «Unable to link accounts», el fallo es del banco o de Enable Banking. Prueba otro día o desde un ordenador.</p>${linkHand}</details>`:''}`
+    ()=>`<h3>Pega el enlace del correo</h3><p>Enable Banking te ha escrito a <b>${esc(B.email||'')}</b>. <b>No abras el enlace, cópialo:</b> en el móvil, mantenlo pulsado; en el ordenador, usa el botón derecho. Después vuelve aquí.</p><button type="button" class="pri" data-a="bkpaste">Pegar el enlace</button><label for="bklink">O pégalo aquí<input id="bklink" autocomplete="off"></label><button>Continuar</button><details class="mdet"><summary>Ya lo he abierto</summary><p>Saldrá una página que no carga. Es normal: copia su dirección y pégala aquí.</p></details><p class="mut"><small>Orbitra lo usa una sola vez, para crear tu aplicación de solo lectura. No guarda el acceso a tu cuenta. No pegues ese enlace en ningún otro sitio.</small></p><button type="button" class="txt" data-a="bkmailgo">Mandarme otro enlace</button>${byHand}`,
+    ()=>`<h3>Enlaza tu banco</h3>${B.pend?.url?`<p>Da permiso en ${me?`<b>${esc(me)}</b>`:'tu banco'}. Cuando termines, vuelve a Orbitra: seguirá sola.</p><p class="mut"><small>La primera vez el banco te pedirá dos permisos seguidos: uno para enlazarlo y otro para leerlo. Al renovarlo, solo uno.</small></p><a class="btn pri" href="${esc(B.pend.url)}" target="_blank" rel="noopener">Abrir mi banco</a>`:linkHand}<button type="button" ${B.pend?.url?'':'class="pri" '}data-a="bkdone">Ya está enlazado</button><p id="err" role="status"></p>${B.pend?.url?`<details class="mdet"><summary>No ha funcionado</summary><p>Si la app de tu banco se cierra sin preguntarte nada o sale «Unable to link accounts», el fallo es del banco o de Enable Banking. Prueba otro día o desde un ordenador.</p>${linkHand}</details>`:''}`
    ])[u](),
    ()=>!B.banks?`<p>Buscando tu banco…</p><button type="button" data-a="bkbanks">Volver a intentarlo</button>`:`${live&&!B.other?`<div class="bme">${bkLogo(live.n)}<strong>${esc(live.n)}</strong></div><p>${B.on?'Renueva el permiso.':'Tu banco ya está enlazado. Falta permitir que Orbitra lo lea, así que te lo pedirá otra vez.'} Al terminar volverás a Orbitra.</p><button type="button" class="pri" data-a="bkgo" data-b="${esc(live.n)}">${B.on?'Renovar el permiso':'Abrir mi banco'}</button><button type="button" class="txt" data-a="bkother">Es otro banco</button>`:`<p>${me&&!live?`${esc(me)} no aparece ahora mismo con ese nombre. Elige tu banco en la lista.`:'Elige tu banco.'}</p>${pick}`}${B.on?'':`<p class="mut"><small>${drive.on?'Si tu banco va mejor en el móvil, abre allí Orbitra y entra en Ajustes, Banco. Podrás seguir desde este punto.':'¿Prefieres seguir en el móvil? Copia el código y pégalo allí.'}</small></p>${drive.on?'':'<button type="button" data-a="bkshare">Copiar código para el móvil</button>'}`}`];
   if(D.open)shut();
@@ -453,9 +466,10 @@ async function bankSubmit(s){
   });
 }
 // La aplicación ya está lista: se pasa a la pantalla que abre el banco. No se abre solo, porque algunos móviles lo bloquean si no se pulsa un botón.
-async function bankNext(){
+// go: el banco se acaba de enlazar, así que se pide ya el permiso de lectura sin otra pulsación.
+async function bankNext(go){
   bank.keep({step:2,banks:null});linkBank();try{await bankLoad()}catch(e){return connectSheet()}
-  connectSheet();
+  connectSheet();const b=go&&!bank.on&&bkLive(bank.S.want);if(b){bkSay('Banco enlazado. Abriendo el segundo permiso…');await bankGo(b)}
 }
 async function bankLoad(){const l=await bank.banks();bank.keep({banks:l.sort((a,b)=>a.n.localeCompare(b.n,'es'))})}
 async function bankGo(b){try{location.assign(await bank.ask(b))}catch(e){if(+$('#bkform')?.dataset.s!==2)connectSheet();throw e}}
@@ -910,7 +924,7 @@ document.addEventListener('click',e=>{const D=e.target.closest('summary')?.paren
 let downOut=false;const outside=e=>{const r=e.target.getBoundingClientRect();return (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
 for(const [D,end] of[[$('#sheet'),shut],[conf,shutConf]]){D.addEventListener('pointerdown',e=>{downOut=e.target===D&&outside(e)});D.addEventListener('click',e=>{if(downOut&&e.target===D&&outside(e))end();downOut=false})}
 $('#sheet').addEventListener('close',()=>{editId=editFx=null});
-document.addEventListener('input',e=>{const t=e.target,d=st.draft,er=$('#err');if(er)er.textContent='';if(t.id==='bkq')return drawBanks();
+document.addEventListener('input',e=>{const t=e.target,d=st.draft,er=$('#err');if(er)er.textContent='';if(t.id==='bkq')return drawBanks();if(t.id==='bklink'&&bkCode.test(t.value)){bkOld=t.value;return void bankSubmit(1)}
   if(t.dataset.d){d[t.dataset.d]=t.value.trim();if(t.dataset.d==='weekly')d.whole='';if(t.dataset.d==='whole')d.weekly='';save();live()}
   else if(t.dataset.f){d.fixed[+t.dataset.f][t.dataset.p]=t.dataset.p==='amount'?t.value.trim():t.value;if(t.dataset.p==='date')delete d.fixed[+t.dataset.f].from;save();live()}
   else if(t.id==='note'&&$('#cats')){drawSugs();const h=!catOwn&&habits(st,today()).find(h=>h.note.toLowerCase()===t.value.trim().toLowerCase());if(h&&h.cat)setCat(h.cat,false)}
