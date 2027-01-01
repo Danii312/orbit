@@ -170,3 +170,13 @@ div.more{padding-block:0}div.more>details>summary{margin:0 -16px;padding:9px 16p
 #owbox{display:grid;gap:8px}#owbox[hidden],#owf[hidden]{display:none}#owf{display:grid;gap:10px}.ow{font-weight:700!important;color:var(--acc)}.bk form{gap:10px}
 .acs{margin-top:10px}.acs+.mut{margin-top:10px}.wd{border-top:1px solid color-mix(in srgb,var(--mut) 28%,transparent)}.wd:last-of-type{border-bottom:0}.wd summary{font-size:16px;padding:14px 0}.blk .txt{margin:4px 0 10px}
 .mm{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:2px 16px}.wd small{font-weight:400}div.bkc{margin:12px 0 0}div.bkc b{font-size:20px}
+/* Iconos de categoría: el fondo dice de dónde sale el dinero. */
+.cti{display:inline-grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:var(--soft);color:var(--ink)}.cti svg{width:20px;height:20px}.cti b{font-size:16px}
+.cti.semana{background:color-mix(in srgb,#e8b400 34%,var(--solid))}.cti.extra{background:color-mix(in srgb,#7a67e0 34%,var(--solid))}.cti.ahorro{background:color-mix(in srgb,#3f9d6b 34%,var(--solid))}
+.mv.row{gap:12px}.ctn{display:flex;align-items:center;gap:10px}.ctn .cti{width:30px;height:30px;border-radius:9px}.ctn .cti svg{width:17px;height:17px}.chips button svg{width:17px;height:17px;margin-right:6px;vertical-align:-3px}
+div.more>details>summary>span:first-child{display:flex;align-items:center;white-space:nowrap;flex:none}.wka{width:100%;margin-top:10px;min-height:44px;background:none;color:var(--acc);font-weight:700}
+.qs{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.qs #q{margin:0}.fbtn{display:flex;align-items:center;gap:8px;white-space:nowrap}.fbtn svg{width:19px;height:19px}.fbtn.on{box-shadow:inset 0 0 0 2px var(--acc)}.fpan{display:grid;gap:10px;margin-top:10px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:16px}.fon{margin-top:8px}
+.opts,.opts:last-of-type{border:0;background:var(--soft);border-radius:12px;padding:0 14px}.opts[open]{padding-bottom:14px}.opts summary{font-size:15px;padding:12px 0}.opts>*+*{margin-top:10px}.opts>[hidden]{display:none}.cmp+.grs{margin-top:18px}
+@media(max-width:640px){#sugs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding-inline:20px}#sugs::-webkit-scrollbar{display:none}#sugs button{flex:none;white-space:nowrap}}
+div.more summary .fmini{flex:0 1 auto;min-width:0;text-align:right;white-space:normal;line-height:1.25}.opts .chips button{background:var(--solid)}.opts summary span{white-space:nowrap}@media(max-width:350px){.fpan{padding:10px 8px}.fmini .fbar{width:80px}.fmini small{white-space:normal}}
+#cats button{padding-inline:9px}#cats button svg{margin-right:5px}.fmini .fbar{max-width:100%}

@@ -80,7 +80,7 @@ function totalSaved(st,today){
   return st.initial+sum(Object.keys(st.months),k=>calc(st,k,today,by[k]||[]).saved);
 }
 // ---- Categorías, evolución y consejos. ----
-const CATS=['Comida','Casa','Recibos','Transporte','Ocio','Salud','Ropa','Otros'];
+const CATS=['Comida','Casa','Recibos','Transporte','Ocio','Salud','Ropa','Regalos','Otros'];
 const isGasto=x=>!x.del&&x.type!=='ingreso';
 // Categorías propias, de la más reciente a la más antigua.
 const ownCats=st=>[...new Set(st.moves.filter(x=>isGasto(x)&&x.cat&&!CATS.includes(x.cat)).sort((a,b)=>b.upd-a.upd).map(x=>x.cat))];

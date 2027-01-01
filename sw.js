@@ -1,5 +1,5 @@
 // Guarda la app en el dispositivo para abrirla sin conexión. Con conexión usa siempre la última versión.
-const CACHE = 'orbit-31';
+const CACHE = 'orbit-32';
 const FILES = ['./', 'config.js', 'theme.js', 'styles.css', 'logic.js', 'export.js', 'records.js', 'drive.js', 'bank.js', 'tour.js', 'news.js', 'app.js', 'privacidad.html', 'condiciones.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'icon-apple.png', 'manrope-400.woff2', 'manrope-600.woff2', 'manrope-700.woff2', 'manrope-800.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('orbit-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
