@@ -2,6 +2,18 @@
 // En cada actualización se añade una entrada arriba. nuevo: funciones; mejor: mejoras; fix: errores corregidos.
 // La 1.01 reúne todo lo hecho desde el inicio, también lo publicado antes con números 2.x.
 const NEWS=[
+  {v:'1.02',d:'2027-01-01',
+   nuevo:['Gastos a medias: al añadir un gasto marcas que te tienen que devolver una parte. La campanita te lo recuerda y, cuando te pagan, el dinero vuelve al sitio de donde salió.',
+    'Mientras añades un gasto ves cuánto te quedará antes de guardarlo.',
+    'Eliges para qué es cada cuenta de tu banco: Gastos, Ahorros o No usar.',
+    'Si tu nómina llega al banco, la campanita te propone preparar el mes con ese importe.',
+    'Si un pago se repite cada mes, puedes pasarlo a gastos fijos con un toque. También te avisa si una suscripción sube de precio.',
+    'Resumen del año, al final de Gráficas.'],
+   mejor:['Ahorros enseña una línea por mes. Al tocarla se abre su resumen, también el del mes en curso.',
+    'El resumen del mes enseña las tres categorías con más gasto y te lleva a Gráficas para ver el resto.',
+    '«Ahorros que ya tenías» está ahora en Ahorros.',
+    'Inicio más corto: el total ahorrado está en el botón de al lado. Excel y PDF se descargan desde los tres puntos.'],
+   fix:['Los traspasos entre dos cuentas tuyas ya no parecen gastos ni ingresos.']},
   {v:'1.01',d:'2026-12-31',
    nuevo:['Reparto de la nómina en gastos fijos, ahorro, dinero del mes y extras. Eliges si te organizas por semanas o por el mes entero.',
     'Gastos fijos, suscripciones y compras a plazos. Los pagos de cada varios meses se reparten para que no te pillen de golpe.',

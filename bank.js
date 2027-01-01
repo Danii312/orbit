@@ -20,23 +20,33 @@ function bankList(mov) {
   const n = {};
   return (mov || []).filter(t => /^\d{4}-\d\d-\d\d$/.test(t.d) && Number.isSafeInteger(t.a) && t.a > 0).map(t => {
     const k = [t.c, t.d, t.e, t.a, t.n, t.x].join('|'), i = n[k] = (n[k] || 0) + 1;
-    return { id: shortHash(k + '|' + i), date: t.d, amount: t.a, inc: !!t.e, note: bankNote(t) };
+    return { id: shortHash(k + '|' + i), date: t.d, amount: t.a, inc: !!t.e, note: bankNote(t), c: t.c, sal: !!t.e && /n[oó]mina|salario/i.test(t.n + ' ' + t.x) };
   });
 }
 // Los que faltan por revisar, con lo que Orbitra propone para cada uno.
-function bankNew(st, list, from) {
-  const done = new Set(st.moves.filter(x => !x.del && x.bank).map(x => x.bank)), used = new Set(), skip = st.skip || {};
+// role: para qué es cada cuenta ('g' gastos, 'a' ahorros).
+function bankNew(st, list, from, role = () => 'g') {
+  // Un traspaso entre dos cuentas propias sale de una y entra en la otra con el mismo importe.
+  const own = new Set(), ins = {}; for (const t of list) if (t.inc) (ins[t.amount] ||= []).push(t);
+  for (const t of list) if (!t.inc) { const p = ins[t.amount]?.find(x => !own.has(x.id) && x.c !== t.c && Math.abs(daysTo(x.date, t.date)) <= 3); if (p) own.add(t.id).add(p.id); }
+  // Lo apuntado se agrupa una sola vez, para no recorrerlo entero con cada movimiento del banco.
+  const live = st.moves.filter(x => !x.del), group = f => live.reduce((o, x) => { const k = f(x); if (k !== undefined) (o[k] ||= []).push(x); return o; }, {}), side = x => x.type === 'ingreso' ? '+' : '-';
+  const byAmt = group(x => x.bank ? undefined : side(x) + (x.amount + (x.back || 0))), byNote = group(x => side(x) + x.note.toLowerCase()), owed = live.filter(x => x.owed), freq = {};
+  const done = new Set(live.filter(x => x.bank).map(x => x.bank)), used = new Set(), skip = st.skip || {};
   return list.filter(t => t.date >= from && !done.has(t.id) && !skip[t.id]).sort((a, b) => b.date.localeCompare(a.date)).map(t => {
     // ¿Ya está apuntado a mano? Mismo importe y fecha parecida.
-    const same = st.moves.filter(x => !x.del && !x.bank && !used.has(x.id) && x.amount === t.amount && (x.type === 'ingreso') === t.inc && Math.abs(daysTo(x.date, t.date)) <= 5).sort((a, b) => Math.abs(daysTo(a.date, t.date)) - Math.abs(daysTo(b.date, t.date)))[0];
+    const same = (byAmt[(t.inc ? '+' : '-') + t.amount] || []).filter(x => !used.has(x.id) && Math.abs(daysTo(x.date, t.date)) <= 5).sort((a, b) => Math.abs(daysTo(a.date, t.date)) - Math.abs(daysTo(b.date, t.date)))[0];
     if (same) used.add(same.id);
     const k = monthOf(st, t.date), m = st.months[k], low = t.note.toLowerCase();
-    const fixed = !t.inc && !same && m ? m.fixed.find(f => !f.paid && !used.has(k + f.id) && due(f, k) && ((f.year || f.amount) === t.amount || f.name.length > 3 && low.includes(f.name.toLowerCase()) && Math.abs((f.year || f.amount) - t.amount) <= t.amount * .2)) : null;
+    const own1 = own.has(t.id), sav = role(t.c) === 'a';
+    const fixed = !t.inc && !same && !own1 && m ? m.fixed.find(f => !f.paid && !used.has(k + f.id) && due(f, k) && ((f.year || f.amount) === t.amount || f.name.length > 3 && low.includes(f.name.toLowerCase()) && Math.abs((f.year || f.amount) - t.amount) <= t.amount * .2)) : null;
     if (fixed) used.add(k + fixed.id);
-    const before = st.moves.filter(x => !x.del && x.note.toLowerCase() === low && (x.type === 'ingreso') === t.inc).sort((a, b) => b.upd - a.upd)[0];
-    const pay = t.inc && Object.values(st.months).some(m => m.salary && Math.abs(m.salary - t.amount) <= m.salary * .03);
+    const before = (byNote[(t.inc ? '+' : '-') + low] || []).reduce((a, x) => a && a.upd >= x.upd ? a : x, null);
+    // Dinero que alguien debía devolver.
+    const debts = t.inc && !own1 ? owed.filter(x => x.owed >= t.amount && x.date <= t.date).sort((a, b) => (b.owed === t.amount) - (a.owed === t.amount) || b.date.localeCompare(a.date)).slice(0, 3) : [], debt = same ? null : debts.find(x => x.owed === t.amount && !used.has('o' + x.id)); if (debt) used.add('o' + debt.id);
+    const pay = t.inc && !debt && (t.sal || Object.values(st.months).some(m => m.salary && Math.abs(m.salary - t.amount) <= m.salary * .03));
     const cat = t.inc ? '' : before ? before.cat || '' : bankCat(low);
-    return { ...t, k, ready: !!m || !!canEarly(st, t.date), same, fixed, pay, cat, sug: same ? 'same' : fixed ? 'fixed' : pay ? 'no' : before ? t.inc ? before.to || 'extra' : before.type : cat ? usualFreq(st, cat) === 'often' ? 'semana' : 'extra' : '' };
+    return { ...t, k, ready: !!m || !!canEarly(st, t.date), same, fixed, pay, cat, debts, own: own1, sug: same ? 'same' : own1 ? 'no' : debt ? 'd:' + debt.id : fixed ? 'fixed' : pay ? 'no' : sav ? t.inc ? '' : 'ahorro' : before ? t.inc ? before.to || 'extra' : before.type : cat ? (freq[cat] ||= usualFreq(st, cat)) === 'often' ? 'semana' : 'extra' : '' };
   });
 }
 const BANKCATS = [['Comida', /mercadona|lidl|carrefour|aldi|\bdia\b|consum|eroski|alcampo|hipercor|supermerc|fruter|panader|carnicer|ahorramas|bonpreu/], ['Transporte', /repsol|cepsa|moeve|galp|\bbp\b|shell|gasoliner|ballenoil|plenoil|renfe|metro|\bemt\b|\btmb\b|uber|cabify|parking|aparcamiento|autopista/], ['Ocio', /restaur|\bbar\b|cafeter|cerveceri|burger|mcdonald|telepizza|domino|glovo|just ?eat|cine|yelmo|netflix|spotify|steam|playstation/], ['Salud', /farmacia|dentista|clinica|optica/], ['Ropa', /zara|primark|h&m|pull ?& ?bear|bershka|stradivarius|decathlon|zalando|shein/], ['Casa', /ikea|leroy|bricomart|bricodepot|ferreter/], ['Recibos', /endesa|iberdrola|naturgy|vodafone|movistar|orange|digi|yoigo|seguro/]];
@@ -133,7 +143,7 @@ function createBank(h) {
     keep({ wait: null }); if (p.has('error')) return 'negado';
     busy = true;
     try {
-      const r = await api('POST', '/sessions', { code: p.get('code') }), acc = (r.accounts || []).filter((a, i, l) => a.uid && a.cash_account_type !== 'LOAN' && l.findIndex(b => b.uid === a.uid) === i).map(a => ({ u: String(a.uid), h: String(a.identification_hash || a.uid).slice(0, 12), ...(['CARD', 'SVGS'].includes(a.cash_account_type) ? { y: a.cash_account_type } : {}) }));
+      const r = await api('POST', '/sessions', { code: p.get('code') }), acc = (r.accounts || []).filter((a, i, l) => a.uid && a.cash_account_type !== 'LOAN' && l.findIndex(b => b.uid === a.uid) === i).map(a => ({ u: String(a.uid), h: String(a.identification_hash || a.uid).slice(0, 12), ...(['CARD', 'SVGS'].includes(a.cash_account_type) ? { y: a.cash_account_type } : {}), ...(n => n ? { n } : {})([String(a.product || a.details || '').slice(0, 30), a.account_id?.iban ? '··' + String(a.account_id.iban).slice(-4) : ''].filter(Boolean).join(' ')) }));
       if (!acc.length) return 'cuentas';
       keep({ on: 1, err: '', ses: { id: r.session_id, until: (r.access || {}).valid_until || w.until, bank: w.bank, acc }, want: w.bank, at: 0, tried: 0 });
       return '';
@@ -163,15 +173,15 @@ function createBank(h) {
   }
   async function read() {
     if (!S.on || running || !navigator.onLine) return; running = true; h.changed();
-    const t = h.today(), from = S.from || t.slice(0, 8) + '01', min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60)), since = from > min ? from : min, ses = S.ses, old = S.bals || {};
+    const t = h.today(), from = S.from || t.slice(0, 8) + '01', min = iso(new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8) - 60)), since = from > min ? from : min, ses = S.ses, use = ses.acc.filter(c => h.role?.(c) !== 'n'), old = S.bals || {};
     try {
       if (Date.parse(ses.until) < Date.now()) throw Error('permiso');
-      const all = await Promise.all(ses.acc.map(c => account(c, since, t))), bad = all.find(r => r.err === 'permiso') || all.find(r => r.err);
+      const all = await Promise.all(use.map(c => account(c, since, t))), bad = all.find(r => r.err === 'permiso') || all.find(r => r.err);
       if (S.ses?.id !== ses.id) return;
       if (bad && (bad.err === 'permiso' || all.every(r => r.bal === null && !r.mov))) throw Error(bad.err);
       // Lo que no ha llegado se queda como estaba. Una tarjeta trae movimientos, pero no suma al saldo.
-      const bals = {}, mov = []; ses.acc.forEach((c, i) => { const r = all[i], b = r.bal ?? old[c.h]; if (b != null) bals[c.h] = b; mov.push(...(r.mov || (S.mov || []).filter(m => m.c === c.h))); });
-      const main = ses.acc.filter(c => !c.y && bals[c.h] != null), sum = main.length ? main : ses.acc.filter(c => bals[c.h] != null);
+      const bals = {}, mov = []; use.forEach((c, i) => { const r = all[i], b = r.bal ?? old[c.h]; if (b != null) bals[c.h] = b; mov.push(...(r.mov || (S.mov || []).filter(m => m.c === c.h))); });
+      const main = use.filter(c => !c.y && bals[c.h] != null), sum = main.length ? main : use.filter(c => bals[c.h] != null);
       keep({ at: Date.now(), bals, bal: sum.length ? sum.reduce((n, c) => n + bals[c.h], 0) : null, mov, err: bad ? bad.err : '', tried: Date.now() });
     } catch (e) { if (S.ses?.id === ses.id) keep({ err: e.message, tried: Date.now() }); } finally { running = false; h.changed(); }
   }

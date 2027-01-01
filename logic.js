@@ -260,3 +260,35 @@ function propose(st,k,today){
   if(c.extraBase>0&&c.extraLeft>c.extraBase*.5&&base.saving<=c.m.saving&&c.extraLeft>=2000){const p=set('spare',base.saving+down5(c.extraLeft/2),b);if(p)return p}
   return {...r,why:'ok'};
 }
+
+// ---- Lo que Orbitra ve en los movimientos: cobros que se repiten y la nómina. Solo propone. ----
+// Cobros mensuales que no están en los gastos fijos. Dos iguales con un mes de distancia, o tres parecidos.
+function repeats(st,list,today){
+  const c=monthOf(st,today),k=Object.keys(st.months).sort().filter(k=>k<=c).at(-1);if(!k)return[];
+  const low=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(),o={},seen=new Set(),skip=st.skip||{},put=(name,date,amount,mine)=>{if(amount&&date<=today)(o[low(name)]||=[]).push({name,date,amount,mine})};
+  for(const x of st.moves)if(!x.del){if(x.bank)seen.add(x.bank);if(isGasto(x)&&x.type!=='ahorro'&&x.note&&!x.note.startsWith('Ajuste:'))put(x.note,x.date,x.amount+(x.back||0),true)}
+  for(const t of list)if(!t.inc&&!seen.has(t.id)&&!skip[t.id])put(t.note,t.date,t.amount,false);
+  const fx=st.months[k].fixed.map(f=>[low(f.name),f.year||f.amount]),near=(a,b)=>Math.abs(a-b)<=b*.15;
+  return Object.entries(o).map(([key,l])=>{
+    l.sort((a,b)=>b.date.localeCompare(a.date));const z=l[0],gap=i=>daysTo(l[i+1].date,l[i].date),month=i=>l[i+1]&&gap(i)>=25&&gap(i)<=36;
+    if(!month(0)||daysTo(z.date,today)>40||!(l[1].amount===z.amount||month(1)&&near(l[1].amount,z.amount)&&near(l[2].amount,z.amount)))return null;
+    if(skip['sub'+hex(key)]||fx.some(([n,a])=>a===z.amount||n.length>2&&(key.includes(n)||n.includes(key))))return null;
+    return{id:hex(key),name:z.name,amount:z.amount,last:z.date,mine:z.mine};
+  }).filter(Boolean);
+}
+// Nómina recién llegada para un mes sin preparar. Desde el día 20 es para el mes siguiente.
+function payday(st,list,today){
+  const s=Object.keys(st.months).sort().filter(k=>!isPart(st,k)).map(k=>st.months[k].salary).filter(Boolean).at(-1),used=new Set(st.moves.filter(x=>!x.del&&x.bank).map(x=>x.bank));if(!s)return null;
+  for(const t of [...list].sort((a,b)=>b.date.localeCompare(a.date))){
+    if(!t.inc||used.has(t.id)||daysTo(t.date,today)>20||t.date>today||!(t.sal?t.amount>=s*.4:t.amount>=s*.75&&t.amount<=s*1.35))continue;
+    const k=t.date.slice(0,7),to=+t.date.slice(8)>=20?addMonth(k,1):k;return st.months[to]||to<today.slice(0,7)?null:{k:to,amount:t.amount,date:t.date};
+  }
+  return null;
+}
+// ---- Resumen de un año, con los meses ya empezados. ----
+function yearSum(st,y,today){
+  const ks=Object.keys(st.months).sort().filter(k=>k.startsWith(y)&&startOf(st,k)<=today),cs=ks.map(k=>({k,c:calc(st,k,today)})),cats={};
+  for(const k of ks)for(const [n,v] of Object.entries(byCat(st,k,31)))cats[n]=(cats[n]||0)+v;
+  const done=cs.filter(x=>x.c.ended&&!isPart(st,x.k)).sort((a,b)=>b.c.saved-a.c.saved);
+  return{y,n:ks.length,open:cs.some(x=>!x.c.ended),saved:sum(cs,x=>x.c.saved),pay:sum(cs,x=>x.c.m.salary+x.c.income+x.c.direct),fixed:sum(cs,x=>x.c.fixed),spent:sum(Object.values(cats),v=>v),cats:Object.entries(cats).sort((a,b)=>b[1]-a[1]),best:done.length>1?done[0]:null,low:done.length>1?done.at(-1):null};
+}
